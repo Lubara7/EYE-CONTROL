@@ -26,6 +26,9 @@ For a signed build, set `EYECONTROL_KEYSTORE` to the release PKCS#12 path and `E
 
 GitHub Actions runs checks and assembles a debug artifact on pushes to main and pull requests. A manual release run on main uses the repository’s `EYECONTROL_KEYSTORE_B64` and `EYECONTROL_STORE_PASSWORD` secrets if configured. The workflow validates the signer before publishing. Release notes are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
+
+The release workflow also accepts a locally signed APK. Push a temporary commit whose parent is the tested source commit and whose tree has `EyeControl.apk` at its root. Run the workflow on main with `publish`, `signed_apk_commit` and `signed_apk_sha256`. The workflow checks the digest, signing certificate, package version and permissions before uploading. The GitHub tag points to the parent source commit.
+
 ## System references
 
 - Apple documents moving-target calibration, dwell, pointer smoothing, snap-to-item and the action menu. [Eye Tracking user guide](https://support.apple.com/en-gb/guide/iphone/iph66057d0f6/27/ios/27) · [Apple demo](https://www.apple.com/newsroom/2024/05/apple-announces-new-accessibility-features-including-eye-tracking/)

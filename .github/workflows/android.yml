@@ -10,6 +10,12 @@ on:
         description: Build, sign and publish the version declared in app/build.gradle
         type: boolean
         default: false
+      signed_apk_commit:
+        description: Optional staging commit containing an APK signed outside GitHub
+        type: string
+      signed_apk_sha256:
+        description: SHA-256 of the APK in the staging commit
+        type: string
 
 permissions:
   contents: read
@@ -55,6 +61,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -64,7 +72,9 @@ jobs:
           cmdline-tools-version: '16111833'
           packages: 'platforms;android-37.1 build-tools;36.0.0 platform-tools'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Assemble and verify release signature
+        if: inputs.signed_apk_commit == ''
+      - name: Assemble a signed APK from repository secrets
+        if: inputs.signed_apk_commit == ''
         env:
           KEYSTORE_B64: ${{ secrets.EYECONTROL_KEYSTORE_B64 }}
           EYECONTROL_STORE_PASSWORD: ${{ secrets.EYECONTROL_STORE_PASSWORD }}
@@ -78,19 +88,62 @@ jobs:
           trap 'rm -f "$EYECONTROL_KEYSTORE"' EXIT
           printf '%s' "$KEYSTORE_B64" | base64 --decode > "$EYECONTROL_KEYSTORE"
           ./gradlew --no-daemon :app:assembleRelease
-          apk=app/build/outputs/apk/release/app-release.apk
-          signer="$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk")"
-          grep -F 'Signer #1 certificate SHA-256 digest: 39582d9e0ac439504af64e34536fdaa20dd62068edc318f40ab432c154d9686f' <<< "$signer"
-          version="$(jq -er '.elements[0].versionName' app/build/outputs/apk/release/output-metadata.json)"
-          cp "$apk" "EyeControl-v$version.apk"
-          sha256sum "EyeControl-v$version.apk" > "EyeControl-v$version.apk.sha256"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/eyecontrol.apk"
+          echo "EYECONTROL_SOURCE_SHA=$GITHUB_SHA" >> "$GITHUB_ENV"
+      - name: Import a locally signed APK
+        if: inputs.signed_apk_commit != ''
+        env:
+          SIGNED_APK_COMMIT: ${{ inputs.signed_apk_commit }}
+          SIGNED_APK_SHA256: ${{ inputs.signed_apk_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$SIGNED_APK_COMMIT" =~ ^[0-9a-f]{40}$ && "$SIGNED_APK_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          git fetch --no-tags origin "$SIGNED_APK_COMMIT"
+          source="$(git rev-parse "$SIGNED_APK_COMMIT^")"
+          git merge-base --is-ancestor "$source" "$GITHUB_SHA"
+          git show "$SIGNED_APK_COMMIT:EyeControl.apk" > "$RUNNER_TEMP/eyecontrol.apk"
+          printf '%s  %s\n' "$SIGNED_APK_SHA256" "$RUNNER_TEMP/eyecontrol.apk" | sha256sum --check
+          echo "EYECONTROL_SOURCE_SHA=$source" >> "$GITHUB_ENV"
+      - name: Verify the signed package
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          signed="$RUNNER_TEMP/eyecontrol.apk"
+          "$tools/zipalign" -c -P 16 4 "$signed"
+          signer="$("$tools/apksigner" verify --print-certs "$signed")"
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 39582d9e0ac439504af64e34536fdaa20dd62068edc318f40ab432c154d9686f' <<< "$signer"
+          version="$(git show "$EYECONTROL_SOURCE_SHA:app/build.gradle" |
+            sed -n "s/^[[:space:]]*versionName '\([0-9][0-9.]*\)'[[:space:]]*$/\1/p")"
+          test -n "$version"
+          badging="$("$tools/aapt2" dump badging "$signed")"
+          grep '^package:' <<< "$badging" | grep -F "name='com.eyecontrol'" | grep -F "versionName='$version'"
+          permissions="$("$tools/aapt2" dump permissions "$signed")"
+          if grep -Eq 'android.permission.(INTERNET|ACCESS_NETWORK_STATE)' <<< "$permissions"; then
+            echo 'Unexpected network permission in release APK' >&2
+            exit 1
+          fi
+          apk="EyeControl-v$version.apk"
+          cp "$signed" "$apk"
+          sha256sum "$apk" > "$apk.sha256"
           echo "EYECONTROL_VERSION=$version" >> "$GITHUB_ENV"
-      - name: Create GitHub Release and verify assets
+      - name: Upload and publish the verified release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          apk="EyeControl-v$EYECONTROL_VERSION.apk"
-          gh release create "v$EYECONTROL_VERSION" "$apk" "$apk.sha256" \
-            --target "$GITHUB_SHA" --title "EyeControl v$EYECONTROL_VERSION" --notes-file RELEASE_NOTES.md
-          gh release view "v$EYECONTROL_VERSION" --json assets --jq '.assets[].name' | grep -Fx "$apk"
+          tag="v$EYECONTROL_VERSION"
+          apk="EyeControl-$tag.apk"
+          title="EyeControl $tag"
+          git show "$EYECONTROL_SOURCE_SHA:RELEASE_NOTES.md" > "$RUNNER_TEMP/eyecontrol-notes.md"
+          if draft="$(gh release view "$tag" --json isDraft --jq '.isDraft' 2>/dev/null)"; then
+            test "$draft" = true
+            target="$(gh release view "$tag" --json targetCommitish --jq '.targetCommitish')"
+            test "$target" = "$EYECONTROL_SOURCE_SHA"
+          else
+            gh release create "$tag" --draft --target "$EYECONTROL_SOURCE_SHA" \
+              --title "$title" --notes-file "$RUNNER_TEMP/eyecontrol-notes.md"
+          fi
+          gh release upload "$tag" "$apk" "$apk.sha256" --clobber
+          gh release view "$tag" --json assets --jq '.assets[].name' | grep -Fx "$apk"
+          gh release edit "$tag" --draft=false --latest
+          gh release view "$tag" --json isDraft --jq '.isDraft' | grep -Fx false
