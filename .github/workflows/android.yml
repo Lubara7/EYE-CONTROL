@@ -134,6 +134,13 @@ jobs:
           tag="v$EYECONTROL_VERSION"
           apk="EyeControl-$tag.apk"
           title="EyeControl $tag"
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            test "$(git rev-parse "refs/tags/$tag^{commit}")" = "$EYECONTROL_SOURCE_SHA" ||
+              { echo "Tag $tag points to a different source commit" >&2; exit 1; }
+          elif [[ "$EYECONTROL_SOURCE_SHA" != "$GITHUB_SHA" ]]; then
+            echo "Push tag $tag at $EYECONTROL_SOURCE_SHA before publishing an APK built from that commit" >&2
+            exit 1
+          fi
           git show "$EYECONTROL_SOURCE_SHA:RELEASE_NOTES.md" > "$RUNNER_TEMP/eyecontrol-notes.md"
           if draft="$(gh release view "$tag" --json isDraft --jq '.isDraft' 2>/dev/null)"; then
             test "$draft" = true
