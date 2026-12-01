@@ -35,7 +35,7 @@ class HeadSwipeTest {
         val s = sin(roll).toFloat()
         val matrix = floatArrayOf(c, s, 0f, 0f, -s, c, 0f, 0f, 0f, 0f, 1f, 0f, 3f, 2f, -30f, 1f)
         val pose = HeadPose.fromFaceTransform(matrix, 100)!!
-        assertNull(tracker.update(pose, 12, true, true))
+        assertNull(tracker.update(pose, true))
         assertEquals(Point(.5f, .5f), tracker.aim(pose))
     }
 
@@ -49,55 +49,62 @@ class HeadSwipeTest {
     }
 
     @Test
-    fun eachMovementSwipesOnceAndCenterRearmsInEitherDirection() {
+    fun swipeWaitsForReturnAndFiresOnce() {
         val tracker = centered()
         assertNull(tracker.read(17f, 0f, 100))
-        assertEquals(HeadSwipe.Direction.RIGHT, tracker.read(18f, 0f, 150))
-        tracker.consume()
-        for (at in 200L..350L step 50) assertNull(tracker.read(18f, 0f, at))
-        assertNull(tracker.read(1f, 1f, 400))
+        assertNull(tracker.read(18f, 0f, 150))
+        assertNull(tracker.read(10f, 0f, 230))
+        assertEquals(HeadSwipe.Direction.RIGHT, tracker.read(1f, 1f, 300))
+        assertNull(tracker.read(0f, 0f, 350))
         assertNull(tracker.read(0f, -13f, 450))
-        assertEquals(HeadSwipe.Direction.UP, tracker.read(0f, -18f, 500))
+        assertNull(tracker.read(0f, -18f, 500))
+        assertEquals(HeadSwipe.Direction.UP, tracker.read(0f, -1f, 620))
     }
 
     @Test
-    fun slowAimingMovesTheCursorWithoutSwiping() {
+    fun slowAimingAndFastTurnWithHoldMoveTheCursorWithoutSwiping() {
         val tracker = centered()
         for (i in 1..20) assertNull(tracker.read(i.toFloat(), 0f, 50L + i * 60))
         assertTrue(tracker.aim(HeadPose(20f, 0f, 1250))!!.x > .95f)
+        assertNull(tracker.read(0f, 0f, 1300))
+        assertNull(tracker.read(-13f, 0f, 1350))
+        assertNull(tracker.read(-15f, 0f, 1400))
+        for (at in 1450L..2100L step 50L) assertNull(tracker.read(-15f, 0f, at))
+        assertNull(tracker.read(0f, 0f, 2150))
     }
 
     @Test
-    fun lossOfTrackingRequiresCenterBeforeAValidTurn() {
+    fun losingTrackingCancelsAPendingSwipe() {
         val tracker = centered()
         assertNull(tracker.read(20f, 0f, 100))
-        assertNull(tracker.read(20f, 0f, 500))
-        assertNull(tracker.read(20f, 0f, 550))
-        assertNull(tracker.read(0f, 0f, 600))
-        assertNull(tracker.read(18f, 0f, 650))
-        assertEquals(HeadSwipe.Direction.RIGHT, tracker.read(20f, 0f, 700))
+        assertNull(tracker.read(20f, 0f, 150))
+        assertNull(tracker.read(0f, 0f, 500))
+        assertNull(tracker.read(0f, 18f, 550))
+        assertNull(tracker.read(0f, 20f, 600))
+        assertEquals(HeadSwipe.Direction.DOWN, tracker.read(0f, 0f, 690))
     }
 
     @Test
-    fun disabledAxisStillAimsAndNeverSwipes() {
+    fun openingMenusOrBeginningAClickCancelsTheGestureWithoutRecenter() {
         val tracker = centered()
-        val pose = HeadPose(0f, -18f, 150)
-        assertNull(tracker.update(pose.copy(at = 100), 12, true, false))
-        assertNull(tracker.update(pose, 12, true, false))
+        assertNull(tracker.read(0f, -13f, 100))
+        assertNull(tracker.read(0f, -17f, 150))
+        val pose = HeadPose(0f, -18f, 200)
+        assertNull(tracker.update(pose, false))
         assertTrue(tracker.aim(pose)!!.y < .1f)
+        assertNull(tracker.read(0f, 0f, 250))
     }
 
     @Test
-    fun configuredThresholdAndDominantAxisControlActivation() {
+    fun diagonalAndOvershootingMotionsDoNotSwipe() {
         val tracker = centered()
-        assertNull(tracker.update(HeadPose(24f, 0f, 100), 28, true, true))
-        assertNull(tracker.update(HeadPose(26f, 0f, 150), 28, true, true))
-        assertEquals(HeadSwipe.Direction.RIGHT,
-            tracker.update(HeadPose(29f, 0f, 200), 28, true, true))
-
-        val diagonal = centered()
-        assertNull(diagonal.read(15f, -14f, 100))
-        assertNull(diagonal.read(17f, -16f, 150))
+        assertNull(tracker.read(15f, -14f, 100))
+        assertNull(tracker.read(17f, -16f, 150))
+        assertNull(tracker.read(0f, 0f, 200))
+        assertNull(tracker.read(18f, 0f, 250))
+        assertNull(tracker.read(20f, 0f, 300))
+        assertNull(tracker.read(-16f, 0f, 350))
+        assertNull(tracker.read(0f, 0f, 400))
     }
 
     @Test
@@ -121,8 +128,8 @@ class HeadSwipeTest {
         val tracker = centered()
         tracker.reset(after = 750)
         val priorTurn = HeadPose(20f, -10f, 650)
-        tracker.update(priorTurn, 12, true, true)
-        tracker.update(priorTurn.copy(at = 700), 12, true, true)
+        tracker.update(priorTurn, true)
+        tracker.update(priorTurn.copy(at = 700), true)
         assertNull(tracker.aim(priorTurn))
         tracker.read(0f, 3f, 750)
         tracker.read(0f, 3f, 800)
@@ -133,8 +140,9 @@ class HeadSwipeTest {
         val tracker = centered()
         val mid = HeadPose.fromFaceTransform(faceMatrix(imageYaw * .65f, cameraPitch * .65f), 100)!!
         val end = HeadPose.fromFaceTransform(faceMatrix(imageYaw, cameraPitch), 150)!!
-        assertNull(tracker.update(mid, 12, true, true))
-        return tracker.update(end, 12, true, true)
+        assertNull(tracker.update(mid, true))
+        assertNull(tracker.update(end, true))
+        return tracker.read(0f, 0f, 260)
     }
 
     private fun centered() = HeadSwipe().apply {
@@ -143,7 +151,7 @@ class HeadSwipeTest {
     }
 
     private fun HeadSwipe.read(yaw: Float, pitch: Float, at: Long) =
-        update(HeadPose(yaw, pitch, at), 12, true, true)
+        update(HeadPose(yaw, pitch, at), true)
 
     private fun faceMatrix(imageYaw: Float, cameraPitch: Float, scale: Float = 1f): FloatArray {
         val yaw = Math.toRadians(imageYaw.toDouble())

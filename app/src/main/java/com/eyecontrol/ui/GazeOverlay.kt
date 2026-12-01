@@ -24,14 +24,10 @@ enum class Command(val label: Int, val glyph: String) {
     MENU(R.string.menu, "⋯"),
     BACK(R.string.back, "‹"),
     HOME(R.string.home, "⌂"),
-    RECENTS(R.string.recents, "▣"),
     UP(R.string.swipe_up, "↑"),
     DOWN(R.string.swipe_down, "↓"),
     LEFT(R.string.swipe_left, "←"),
     RIGHT(R.string.swipe_right, "→"),
-    TIKTOK_PLAY(R.string.play_pause, "▷"),
-    TIKTOK_LIKE(R.string.like, "♡"),
-    TIKTOK_COMMENTS(R.string.comments, "▤"),
     PAUSE(R.string.pause, "Ⅱ"),
     RESUME(R.string.resume, "▷"),
     CALIBRATE(R.string.calibration, "◎"),
@@ -65,7 +61,6 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
     private var frameMs = 45f
     private var highlight: Rect? = null
     private var focusedCommand: Command? = null
-    private var swipeDirection: String? = null
     private var headArrow: String? = null
     private var headArrowUntil = 0L
     private var targetMovedAt = 0L
@@ -86,7 +81,7 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
         }
 
     private val paused get() = EyeRuntime.status.value.paused
-    var videoActions: List<Command> = emptyList()
+    var videoControls = false
         set(value) {
             if (field != value) {
                 field = value
@@ -106,11 +101,6 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
         progress = fill
         highlight = target
         focusedCommand = command
-        swipeDirection = when (command) {
-            Command.NEWS_NEXT -> "↑"
-            Command.NEWS_PREVIOUS -> "↓"
-            else -> null
-        }
         frameMs = if (fps > 0) (1000f / fps).coerceIn(24f, 90f) else 55f
         postInvalidateOnAnimation()
     }
@@ -140,25 +130,26 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
         )
     }
 
-    private fun menuBounds(): RectF {
-        val area = bounds()
-        return RectF(area.right - 58 * dp, area.top, area.right, area.top + 52 * dp)
-    }
-
     fun buttons(): List<Pair<Command, RectF>> {
         if (width <= 0 || height <= 0 || calibration != null) return emptyList()
-        if (!menuOpen) return listOf(Command.MENU to menuBounds())
-        val center = if (EyeRuntime.settings.value.mode == ControlMode.HEAD) Command.CENTER_HEAD else Command.CALIBRATE
-        val actions = when {
-            paused -> listOf(Command.RESUME, center, Command.STOP, Command.CLOSE)
-            else -> buildList {
-                addAll(listOf(Command.BACK, Command.HOME, Command.RECENTS, Command.UP,
-                    Command.DOWN, Command.LEFT, Command.RIGHT))
-                addAll(videoActions)
-                addAll(listOf(Command.PAUSE, center, Command.STOP, Command.CLOSE))
+        val area = bounds()
+        if (!menuOpen || paused) {
+            val actions = when {
+                paused -> listOf(Command.RESUME)
+                videoControls -> listOf(Command.NEWS_PREVIOUS, Command.MENU, Command.NEWS_NEXT)
+                else -> listOf(Command.MENU)
+            }
+            val slot = 48 * dp
+            val left = area.left + 12 * dp
+            val top = area.centerY() - slot * actions.size / 2
+            return actions.mapIndexed { i, action ->
+                val y = top + slot * i
+                action to RectF(left, y, left + 52 * dp, y + slot)
             }
         }
-        val area = bounds()
+        val center = if (EyeRuntime.settings.value.mode == ControlMode.HEAD) Command.CENTER_HEAD else Command.CALIBRATE
+        val actions = listOf(Command.BACK, Command.HOME, Command.SCROLL_UP, Command.SCROLL_DOWN,
+            Command.PAUSE, center, Command.STOP, Command.CLOSE)
         val columns = if (area.width() / dp < 320) 3 else 4
         val rows = (actions.size + columns - 1) / columns
         val panelWidth = min(420 * dp, area.width())
@@ -181,7 +172,7 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
             return
         }
         val buttons = buttons()
-        if (menuOpen && buttons.isNotEmpty()) {
+        if (menuOpen && !paused && buttons.isNotEmpty()) {
             val panel = drawRect.apply { set(buttons.first().second) }
             buttons.forEach { panel.union(it.second) }
             rounded(canvas, panel, 24 * dp, 0xED15223B.toInt())
@@ -192,14 +183,14 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
                 inset(3 * dp, 3 * dp)
             }
             val focused = command == focusedCommand
-            rounded(canvas, bulb, if (menuOpen) 20 * dp else 23 * dp,
+            rounded(canvas, bulb, if (menuOpen && !paused) 20 * dp else 23 * dp,
                 if (focused) 0xEC426DB0.toInt() else 0xCE253B63.toInt())
-            if (menuOpen) {
+            if (menuOpen && !paused) {
                 text(canvas, command.glyph, rect.centerX(), rect.centerY() - 7 * dp, 20 * dp, bulb.width())
                 text(canvas, context.getString(command.label), rect.centerX(), rect.centerY() + 14 * dp,
                     11 * dp, bulb.width() - 6 * dp)
             } else {
-                text(canvas, if (paused) "Ⅱ" else command.glyph, rect.centerX(), rect.centerY(),
+                text(canvas, command.glyph, rect.centerX(), rect.centerY(),
                     25 * dp, bulb.width())
             }
         }
@@ -228,7 +219,7 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
         paint.style = Paint.Style.FILL
         val arrow = headArrow.takeIf {
             EyeRuntime.settings.value.mode == ControlMode.HEAD && SystemClock.elapsedRealtime() < headArrowUntil
-        } ?: swipeDirection
+        }
         if (progress > 0f) {
             val fill = drawRect.apply {
                 set(position.x - radius, position.y - radius, position.x + radius, position.y + radius)

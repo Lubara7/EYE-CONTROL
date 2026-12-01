@@ -54,10 +54,8 @@ class MainActivity : ComponentActivity() {
                 status = status,
                 prefs = prefs,
                 editing = EyeRuntime::edit,
-                onTracking = {
-                    if (CameraTrackingService.active(EyeRuntime.status.value.camera)) stop()
-                    else prepare(false)
-                },
+                onStart = { prepare(false) },
+                onStop = ::stop,
                 onCalibration = {
                     if (EyeRuntime.status.value.calibration == CalibrationStatus.RUNNING) {
                         EyeRuntime.cancelCalibration?.invoke()
@@ -74,7 +72,6 @@ class MainActivity : ComponentActivity() {
                 onBattery = { open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
                 onAddTile = ::addTile,
                 onPause = { EyeRuntime.pause(!EyeRuntime.status.value.paused) },
-                onGithub = { open(Intent(Intent.ACTION_VIEW, "https://github.com/Lubara7/EYE-CONTROL".toUri())) },
             )
         }
     }

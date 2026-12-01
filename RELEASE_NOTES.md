@@ -1,19 +1,21 @@
-# EyeControl 1.2.0
+# EyeControl 1.3.0
 
 ## Русский
 
-- В «Управлении без рук» можно выбрать «Глаза» или «Голова». Первый режим использует сохранённую калибровку взгляда. Во втором курсор движется от поворотов и наклонов головы.
-- Нажатие и плавающее меню доступны двойным морганием в обоих режимах. Удержание взгляда можно отдельно включить в «Жестах».
-- В режиме «Голова» горизонтальные и вертикальные свайпы включаются отдельно. В TikTok движение подбородком вниз открывает следующее видео, вверх — предыдущее. Стрелка показывает направление головы. В других приложениях свайп идёт в направлении движения.
-- Раздел «Как пользоваться» объясняет запуск, калибровку, нажатия, жесты и диагностику.
+- Выбор «Взгляд» или «Голова», запуск, пауза и остановка собраны на главном экране. Второстепенные настройки находятся на одной странице.
+- Калибровка взгляда проходит по девяти точкам. Сохранённые профили остаются доступными после установки обновления.
+- Чтобы выполнить свайп головой, быстро поверните или наклоните её и вернитесь к центру. Удержание поворота оставляет курсор в позиции наведения.
+- В полноэкранном TikTok предыдущий и следующий ролики выбираются видимыми стрелками. Зоны автосвайпа убраны. В режиме «Голова» наклон подбородка с возвратом в центр также листает ленту. Лайки, комментарии и воспроизведение доступны через кнопки TikTok.
+- Двойное моргание остаётся основным способом нажатия. В настройках можно выбрать удержание курсора. В разделе «Как пользоваться» есть кнопка для проверки нажатия.
 
-При обновлении с 1.1.1 ранее включённые свайпы головой выбирают режим «Голова». Для владельцев прошлой версии действует та же подпись APK. Проверка на физическом OnePlus 15R не проводилась.
+Обновление подписано тем же ключом, что и предыдущие версии. На физическом OnePlus 15R проверка не проводилась.
 
 ## English
 
-- Choose Eyes or Head under Hands-free control. Eyes uses your saved gaze profile. Head uses smooth turns and nods to move the cursor.
-- Double blink to click or open the floating menu in either mode. Dwell tapping remains available as an option in Eyes mode.
-- Enable horizontal and vertical head swipes independently. In TikTok, chin down opens the next video and chin up opens the previous one. The arrow shows the physical direction of the head movement.
-- The in-app guide covers setup, calibration, clicking, swiping, and troubleshooting.
+- Choose Eyes or Head and start, pause or stop from the home screen. Secondary controls are available on one settings page.
+- Gaze calibration uses nine targets and keeps saved profiles available after upgrading.
+- A swift head turn or nod followed by a return to center sends one swipe. Hold the head position to aim the cursor.
+- In the full-screen TikTok feed, select the visible arrows to change videos. Head mode also supports a quick nod and return to center. Likes, comments and playback use the original TikTok controls.
+- Double blink to select, or enable holding the cursor in Settings. The guide includes a practice button.
 
-Updates preserve the signing certificate. A physical OnePlus 15R was outside the test coverage.
+The update uses the existing signing certificate. A physical OnePlus 15R was outside the test coverage.

@@ -32,6 +32,7 @@ class HeadSwipe {
     private var neutral: HeadPose? = null
     private var previous: HeadPose? = null
     private var leftCenterAt: Long? = null
+    private var candidate: Direction? = null
     private var armed = false
     private var centerAfter = 0L
 
@@ -43,13 +44,13 @@ class HeadSwipe {
 
     fun interrupt() {
         previous = null
-        leftCenterAt = null
-        armed = false
+        clearGesture()
     }
 
-    fun consume() {
+    private fun clearGesture() {
         armed = false
         leftCenterAt = null
+        candidate = null
     }
 
     fun aim(pose: HeadPose): Point? = neutral?.let { center ->
@@ -59,13 +60,7 @@ class HeadSwipe {
         )
     }
 
-    fun update(
-        pose: HeadPose,
-        thresholdDegrees: Int,
-        horizontal: Boolean,
-        vertical: Boolean,
-        allowSwipe: Boolean = true,
-    ): Direction? {
+    fun update(pose: HeadPose, allowSwipe: Boolean): Direction? {
         if (pose.at < centerAfter) return null
         var prior = previous
         if (prior != null && pose.at <= prior.at) return null
@@ -88,37 +83,51 @@ class HeadSwipe {
             return null
         }
         if (!allowSwipe) {
-            consume()
+            clearGesture()
             return null
         }
 
         val x = pose.yawDegrees - center.yawDegrees
         val y = pose.pitchDegrees - center.pitchDegrees
-        val threshold = thresholdDegrees.coerceIn(10, 30).toFloat()
-        val inner = threshold * .36f
-        if (abs(x) <= inner && abs(y) <= inner) {
+        if (abs(x) <= CENTER && abs(y) <= CENTER) {
+            val began = leftCenterAt
+            val completed = candidate.takeIf { began != null && pose.at - began <= RETURN_LIMIT }
+            clearGesture()
             armed = true
-            leftCenterAt = null
-            return null
+            return completed
         }
         if (!armed || prior == null) return null
-        val began = leftCenterAt ?: pose.at.also { leftCenterAt = it }
-        if (pose.at - began > 320) {
-            consume()
-            return null
-        }
 
-        val previousX = prior.yawDegrees - center.yawDegrees
-        val previousY = prior.pitchDegrees - center.pitchDegrees
-        // A quick turn needs a dominant axis and agreement in two adjacent frames.
-        return when {
-            horizontal && abs(x) >= threshold && abs(x) > abs(y) * 1.3f &&
-                x * previousX > 0 && abs(previousX) >= threshold * .52f ->
-                if (x < 0) Direction.LEFT else Direction.RIGHT
-            vertical && abs(y) >= threshold && abs(y) > abs(x) * 1.3f &&
-                y * previousY > 0 && abs(previousY) >= threshold * .52f ->
-                if (y < 0) Direction.UP else Direction.DOWN
-            else -> null
+        val started = leftCenterAt ?: pose.at.also { leftCenterAt = it }
+        val elapsed = pose.at - started
+        val active = candidate
+        if (active != null) {
+            val sameSide = when (active) {
+                Direction.LEFT -> x < 0 && abs(y) <= 12f
+                Direction.RIGHT -> x > 0 && abs(y) <= 12f
+                Direction.UP -> y < 0 && abs(x) <= 12f
+                Direction.DOWN -> y > 0 && abs(x) <= 12f
+            }
+            if (!sameSide || elapsed > RETURN_LIMIT) clearGesture()
+        } else if (elapsed > TURN_LIMIT) {
+            clearGesture()
+        } else {
+            val previousX = prior.yawDegrees - center.yawDegrees
+            val previousY = prior.pitchDegrees - center.pitchDegrees
+            candidate = when {
+                abs(x) >= 12f && abs(x) > abs(y) * 1.35f && x * previousX > 0 && abs(previousX) >= 6f ->
+                    if (x < 0) Direction.LEFT else Direction.RIGHT
+                abs(y) >= 10f && abs(y) > abs(x) * 1.35f && y * previousY > 0 && abs(previousY) >= 5f ->
+                    if (y < 0) Direction.UP else Direction.DOWN
+                else -> null
+            }
         }
+        return null
+    }
+
+    companion object {
+        private const val CENTER = 4f
+        private const val TURN_LIMIT = 300L
+        private const val RETURN_LIMIT = 680L
     }
 }

@@ -48,7 +48,7 @@ class DoubleBlink {
             }
             val reopening = closedAt ?: return false
             closedAt = null
-            if (at - reopening < 50) return false
+            if (at - reopening < 32) return false
             val first = firstOpenedAt
             if (first != null && reopening - first in 50L..520L) {
                 firstOpenedAt = null

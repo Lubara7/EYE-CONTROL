@@ -15,30 +15,15 @@ enum class ControlMode { EYES, HEAD }
 
 data class EyeSettings(
     val sensitivity: Float = 1.05f,
-    val smoothing: Float = .54f,
-    val dwellMs: Int = 850,
     val cursorDp: Int = 34,
     val dwell: Boolean = false,
-    val snap: Boolean = true,
-    val autoCalibrate: Boolean = true,
-    val haptics: Boolean = true,
-    val edgeScroll: Boolean = false,
     val mode: ControlMode = ControlMode.EYES,
-    val headHorizontalSwipes: Boolean = true,
-    val headVerticalSwipes: Boolean = false,
-    val headSwipeDegrees: Int = 12,
-    val tiktok: Boolean = false,
-    val topZone: Float = .21f,
-    val bottomZone: Float = .21f,
-    val videoDwellMs: Int = 950,
-    val fps: Int = 20,
-    val theme: Int = 0,
-    val dynamic: Boolean = true,
+    val headFlicks: Boolean = true,
 )
 
 enum class CameraPhase { OFF, STARTING, ACTIVE, BUSY, ERROR }
 enum class CalibrationStatus { IDLE, RUNNING, SAVED, INVALID, TIMED_OUT }
-enum class ActionFeedback { NONE, UNAVAILABLE, BLOCKED }
+enum class ActionFeedback { NONE, BLOCKED }
 
 data class EyeStatus(
     val connected: Boolean = false,
@@ -48,7 +33,6 @@ data class EyeStatus(
     val paused: Boolean = false,
     val calibrated: Boolean = false,
     val calibration: CalibrationStatus = CalibrationStatus.IDLE,
-    val tiktokFeed: Boolean = false,
     val feedback: ActionFeedback = ActionFeedback.NONE,
 )
 
@@ -69,54 +53,24 @@ object EyeRuntime {
         preferences = context.applicationContext.getSharedPreferences("eyecontrol", Context.MODE_PRIVATE)
         val p = preferences
         val defaults = EyeSettings()
-        val savedHeadAngle = p.getInt("headSwipeDegrees", defaults.headSwipeDegrees)
-        val headAngle = if (!p.getBoolean("quickHeadSwipes", false) && savedHeadAngle == 18) {
-            defaults.headSwipeDegrees
-        } else savedHeadAngle.coerceIn(10, 30)
-        val mode = ControlMode.entries.firstOrNull { it.name == p.getString("controlMode", null) }
+        val modeName = p.getString("controlMode", null)
+        val mode = ControlMode.entries.firstOrNull { it.name == modeName }
             ?: if (p.getBoolean("headSwipes", false)) ControlMode.HEAD else ControlMode.EYES
-        val dwell = p.getBoolean("doubleBlinkTapDefault", false) && p.getBoolean("dwell", defaults.dwell)
-        p.edit().putBoolean("quickHeadSwipes", true).putInt("headSwipeDegrees", headAngle)
-            .putString("controlMode", mode.name).putBoolean("doubleBlinkTapDefault", true).putBoolean("dwell", dwell)
-            .apply()
         settings.value = EyeSettings(
-            sensitivity = p.getFloat("sensitivity", defaults.sensitivity),
-            smoothing = p.getFloat("smoothing", defaults.smoothing),
-            dwellMs = p.getInt("dwellMs", defaults.dwellMs),
-            cursorDp = p.getInt("cursorDp", defaults.cursorDp),
-            dwell = dwell,
-            snap = p.getBoolean("snap", defaults.snap),
-            autoCalibrate = p.getBoolean("autoCalibrate", defaults.autoCalibrate),
-            haptics = p.getBoolean("haptics", defaults.haptics),
-            edgeScroll = p.getBoolean("edgeScroll", defaults.edgeScroll),
+            sensitivity = p.getFloat("sensitivity", defaults.sensitivity).coerceIn(.65f, 1.55f),
+            cursorDp = p.getInt("cursorDp", defaults.cursorDp).coerceIn(20, 64),
+            dwell = p.getBoolean("doubleBlinkTapDefault", false) && p.getBoolean("dwell", false),
             mode = mode,
-            headHorizontalSwipes = p.getBoolean("headHorizontalSwipes", defaults.headHorizontalSwipes),
-            headVerticalSwipes = p.getBoolean("headVerticalSwipes", defaults.headVerticalSwipes),
-            headSwipeDegrees = headAngle,
-            tiktok = p.getBoolean("tiktok", defaults.tiktok),
-            topZone = p.getFloat("topZone", defaults.topZone),
-            bottomZone = p.getFloat("bottomZone", defaults.bottomZone),
-            videoDwellMs = p.getInt("videoDwellMs", defaults.videoDwellMs),
-            fps = p.getInt("fps", defaults.fps),
-            theme = p.getInt("theme", defaults.theme),
-            dynamic = p.getBoolean("dynamic", defaults.dynamic),
+            headFlicks = p.getBoolean("headFlicks", true),
         )
     }
 
     fun edit(transform: (EyeSettings) -> EyeSettings) {
         val s = transform(settings.value)
         settings.value = s
-        preferences.edit().putFloat("sensitivity", s.sensitivity).putFloat("smoothing", s.smoothing)
-            .putInt("dwellMs", s.dwellMs).putInt("cursorDp", s.cursorDp).putBoolean("dwell", s.dwell)
-            .putBoolean("snap", s.snap).putBoolean("autoCalibrate", s.autoCalibrate)
-            .putBoolean("haptics", s.haptics).putBoolean("edgeScroll", s.edgeScroll)
-            .putString("controlMode", s.mode.name).putInt("headSwipeDegrees", s.headSwipeDegrees)
-            .putBoolean("headHorizontalSwipes", s.headHorizontalSwipes)
-            .putBoolean("headVerticalSwipes", s.headVerticalSwipes)
-            .putBoolean("tiktok", s.tiktok).putFloat("topZone", s.topZone)
-            .putFloat("bottomZone", s.bottomZone).putInt("videoDwellMs", s.videoDwellMs)
-            .putInt("fps", s.fps).putInt("theme", s.theme).putBoolean("dynamic", s.dynamic)
-            .apply()
+        preferences.edit().putFloat("sensitivity", s.sensitivity).putInt("cursorDp", s.cursorDp)
+            .putBoolean("dwell", s.dwell).putBoolean("doubleBlinkTapDefault", true)
+            .putString("controlMode", s.mode.name).putBoolean("headFlicks", s.headFlicks).apply()
     }
 
     fun loadProfile(display: String): GazeProfile? {

@@ -67,6 +67,16 @@ class DoubleBlinkTest {
         assertTrue(read(.146f, 600))
     }
 
+    @Test
+    fun aBriefBlinkCapturedOnAThirtyThreeMillisecondFrameCanConfirmSelection() {
+        val detector = DoubleBlink()
+        detector.open(0)
+        assertFalse(detector.blink(33))
+        assertFalse(detector.open(66))
+        assertFalse(detector.blink(165))
+        assertTrue(detector.open(198))
+    }
+
     private fun DoubleBlink.open(at: Long) = update(EyeOpenness(.24f, .25f, at))
     private fun DoubleBlink.blink(at: Long) = update(EyeOpenness(.070f, .065f, at))
 }

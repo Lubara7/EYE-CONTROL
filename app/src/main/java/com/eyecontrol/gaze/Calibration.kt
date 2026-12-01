@@ -7,8 +7,6 @@ class Calibration(private val startedAt: Long) {
         Point(.50f, .50f), Point(.12f, .13f), Point(.88f, .13f),
         Point(.88f, .86f), Point(.12f, .86f), Point(.50f, .14f),
         Point(.87f, .50f), Point(.49f, .86f), Point(.13f, .50f),
-        Point(.70f, .32f), Point(.30f, .69f), Point(.32f, .33f),
-        Point(.70f, .70f),
     )
     private val groups = mutableListOf<Pair<Point, List<GazeSample>>>()
     private val samples = mutableListOf<GazeSample>()
@@ -42,8 +40,8 @@ class Calibration(private val startedAt: Long) {
             }
         }
         val elapsed = sample.at - samples.first().at
-        progress = (elapsed / 800f).coerceIn(0f, 1f)
-        if (elapsed < 800 || samples.size < 6) return
+        progress = (elapsed / 650f).coerceIn(0f, 1f)
+        if (elapsed < 650 || samples.size < 6) return
         groups.add(points[index] to samples.toList())
         samples.clear()
         progress = 0f

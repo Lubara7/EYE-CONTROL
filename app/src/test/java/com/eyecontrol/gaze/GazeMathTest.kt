@@ -1,6 +1,5 @@
 package com.eyecontrol.gaze
 
-import com.eyecontrol.EyeSettings
 import com.eyecontrol.TikTokControls
 import com.eyecontrol.ui.Command
 import org.junit.Assert.assertEquals
@@ -134,13 +133,12 @@ class GazeMathTest {
     }
 
     @Test
-    fun tiktokSwipesWithoutControlLabelsAndSuppressesTapsInBlockedWindows() {
+    fun explicitTikTokSwipesUseTheFeedAndAreBlockedOverPanels() {
         val app = "com.zhiliaoapp.musically"
-        assertEquals(TikTokControls.Mode.SWIPES, TikTokControls.mode(app, true, true, false))
-        assertEquals(TikTokControls.Mode.MENU_ONLY, TikTokControls.mode(app, true, true, true))
-        assertEquals(TikTokControls.Mode.MENU_ONLY, TikTokControls.mode(app, true, false, false))
-        assertEquals(TikTokControls.Mode.REGULAR, TikTokControls.mode(app, false, true, false))
-        assertEquals(TikTokControls.Mode.REGULAR, TikTokControls.mode("another.app", true, true, false))
+        assertEquals(TikTokControls.Mode.SWIPES, TikTokControls.mode(app, true, false))
+        assertEquals(TikTokControls.Mode.BLOCKED, TikTokControls.mode(app, true, true))
+        assertEquals(TikTokControls.Mode.BLOCKED, TikTokControls.mode(app, false, false))
+        assertEquals(TikTokControls.Mode.REGULAR, TikTokControls.mode("another.app", true, false))
         assertTrue(TikTokControls.isPanel("Комментарии", ""))
         assertTrue(TikTokControls.isPanel("", "com.zhiliaoapp.musically:id/comment_panel"))
         assertFalse(TikTokControls.isPanel("46 comments", ""))
@@ -154,51 +152,16 @@ class GazeMathTest {
     }
 
     @Test
-    fun tiktokRequiresCenterAndCooldownAndToleratesZoneJitter() {
-        val zone = TikTokControls()
-        val settings = EyeSettings(videoDwellMs = 650)
-        val upper = Point(.5f, .15f)
-        val lower = Point(.5f, .90f)
-        val center = Point(.5f, .50f)
-        assertNull(zone.select(upper, settings, 0))
-        assertNull(zone.select(center, settings, 50))
-        assertNull(zone.select(center, settings, 250))
-        assertEquals(Command.NEWS_PREVIOUS, zone.select(upper, settings, 300)?.command)
-        assertFalse(zone.select(Point(.55f, .23f), settings, 550)!!.ready)
-        assertFalse(zone.select(upper, settings, 800)!!.ready)
-        assertTrue(zone.select(upper, settings, 950)!!.ready)
-        zone.consume(950)
-
-        assertNull(zone.select(lower, settings, 2_400))
-        assertNull(zone.select(center, settings, 2_500))
-        assertNull(zone.select(center, settings, 2_700))
-        assertEquals(Command.NEWS_NEXT, zone.select(lower, settings, 2_800)?.command)
-        zone.interrupt()
-        assertEquals(0f, zone.select(lower, settings, 3_450)!!.progress, 0f)
-    }
-
-    @Test
-    fun calibratedLookDownReachesNextVideoThroughCursorFiltering() {
-        val profile = GazeProfile.train(Calibration(0).points.map { point ->
-            point to List(12) { sample(point) }
-        })!!
-        val filter = GazeFilter()
-        val video = TikTokControls()
-        val settings = EyeSettings()
-        var ready: TikTokControls.Selection? = null
-
-        for (time in 0L..2_400L step 50L) {
-            val target = if (time < 450) Point(.50f, .50f) else Point(.50f, .86f)
-            val jitter = if (time % 100 == 0L) .008f else -.008f
-            val gaze = profile.locate(sample(Point(target.x + jitter, target.y + jitter), time))
-            val selection = video.select(filter.update(gaze, time, settings.smoothing), settings, time)
-            if (selection?.ready == true) {
-                ready = selection
-                break
-            }
+    fun ninePointCalibrationFinishesUnderFourteenSecondsForStableReadings() {
+        val calibration = Calibration(0)
+        var at = 0L
+        while (!calibration.complete && at <= 14_000L) {
+            calibration.sample(sample(calibration.points[calibration.index], at))
+            at += 50L
         }
-
-        assertEquals(Command.NEWS_NEXT, ready?.command)
+        assertEquals(9, calibration.points.size)
+        assertTrue(calibration.complete)
+        assertNotNull(calibration.fit())
     }
 
     @Test

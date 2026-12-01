@@ -46,7 +46,6 @@ data class Reading(
     val signal: Signal,
     val sample: GazeSample? = null,
     val light: Int = 0,
-    val processingMs: Long = 0,
     val fps: Int = 0,
     val headPose: HeadPose? = null,
     val eyes: EyeOpenness? = null,

@@ -180,9 +180,9 @@ class CameraTrackingService : LifecycleService() {
         try {
             if (!running || !cameraAvailable) return
             val start = SystemClock.elapsedRealtime()
-            val requestedFps = EyeRuntime.settings.value.fps
+            val requestedFps = 24
             val fpsCeiling = when {
-                EyeRuntime.status.value.let { it.paused && it.calibration != CalibrationStatus.RUNNING } -> 12
+                EyeRuntime.status.value.let { it.paused && it.calibration != CalibrationStatus.RUNNING } -> 18
                 Build.VERSION.SDK_INT >= 29 &&
                     power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE -> 10
                 power.isPowerSaveMode -> 12
@@ -252,8 +252,7 @@ class CameraTrackingService : LifecycleService() {
                     result.facialTransformationMatrixes().orElse(emptyList()).firstOrNull()
                         ?.let { HeadPose.fromFaceTransform(it, start) }
                 } else null
-                publish(reading.copy(processingMs = SystemClock.elapsedRealtime() - start,
-                    fps = measuredFps, headPose = headPose))
+                publish(reading.copy(fps = measuredFps, headPose = headPose))
             }
         } catch (e: RuntimeException) {
             mainExecutorCompat.execute { if (running) fail(e) }
