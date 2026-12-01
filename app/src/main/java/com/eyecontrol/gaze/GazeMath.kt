@@ -116,22 +116,21 @@ class GazeProfile(
     val neutralPose: List<Float>,
 ) {
     fun locate(sample: GazeSample): Point {
-        val f = sample.features()
-        return Point(
-            horizontal.indices.sumOf { horizontal[it] * f[it] }.toFloat(),
-            vertical.indices.sumOf { vertical[it] * f[it] }.toFloat(),
-        )
-    }
-
-    fun moved(sample: GazeSample): Boolean {
-        val limits = listOf(.40f, .43f, .27f, .17f, .10f)
-        return sample.pose.zip(neutralPose).zip(limits).any { (pair, limit) ->
-            abs(pair.first - pair.second) > limit
+        val features = sample.features().toMutableList()
+        for (i in neutralPose.indices) {
+            val center = neutralPose[i].toDouble()
+            val radius = POSE_LIMITS[i]
+            features[i + 6] = features[i + 6].coerceIn(center - radius, center + radius)
         }
+        return Point(
+            horizontal.indices.sumOf { horizontal[it] * features[it] }.toFloat(),
+            vertical.indices.sumOf { vertical[it] * features[it] }.toFloat(),
+        )
     }
 
     companion object {
         const val FEATURE_COUNT = 11
+        private val POSE_LIMITS = doubleArrayOf(.40, .43, .27, .17, .10)
 
         fun train(groups: List<Pair<Point, List<GazeSample>>>): GazeProfile? {
             if (groups.size < 9 || groups.any { it.second.isEmpty() }) return null
@@ -139,7 +138,15 @@ class GazeProfile(
             if (centers.maxOf { it.x } - centers.minOf { it.x } < .034f ||
                 centers.maxOf { it.y } - centers.minOf { it.y } < .018f
             ) return null
-            val matrix = Array(FEATURE_COUNT) { DoubleArray(FEATURE_COUNT + 2) }
+            return fit(groups, centers, FEATURE_COUNT) ?: fit(groups, centers, 3)
+        }
+
+        private fun fit(
+            groups: List<Pair<Point, List<GazeSample>>>,
+            centers: List<Point>,
+            featureCount: Int,
+        ): GazeProfile? {
+            val matrix = Array(featureCount) { DoubleArray(featureCount + 2) }
             groups.forEachIndexed { index, (target, samples) ->
                 val training = if (samples.size >= 8) samples.filterIndexed { i, _ -> i % 4 != 3 } else samples
                 val nearest = training.sortedBy { Point(it.eyeX, it.eyeY).distance(centers[index]) }
@@ -147,10 +154,10 @@ class GazeProfile(
                 val weight = 1.0 / nearest.size
                 for (sample in nearest) {
                     val f = sample.features()
-                    for (i in f.indices) {
-                        for (j in f.indices) matrix[i][j] += weight * f[i] * f[j]
-                        matrix[i][FEATURE_COUNT] += weight * f[i] * target.x
-                        matrix[i][FEATURE_COUNT + 1] += weight * f[i] * target.y
+                    for (i in 0 until featureCount) {
+                        for (j in 0 until featureCount) matrix[i][j] += weight * f[i] * f[j]
+                        matrix[i][featureCount] += weight * f[i] * target.x
+                        matrix[i][featureCount + 1] += weight * f[i] * target.y
                     }
                 }
             }
@@ -174,8 +181,8 @@ class GazeProfile(
             }
             val all = groups.flatMap { it.second }
             val profile = GazeProfile(
-                matrix.map { it[FEATURE_COUNT] },
-                matrix.map { it[FEATURE_COUNT + 1] },
+                List(FEATURE_COUNT) { matrix.getOrNull(it)?.get(featureCount) ?: 0.0 },
+                List(FEATURE_COUNT) { matrix.getOrNull(it)?.get(featureCount + 1) ?: 0.0 },
                 (0..4).map { feature ->
                     val values = all.map { it.pose[feature] }.sorted()
                     values[values.size / 2]
@@ -187,8 +194,12 @@ class GazeProfile(
             }
             val typical = errors.map { it[(it.size - 1) / 2] }
             val rms = sqrt(typical.map { it * it }.average())
-            val noisyTargets = errors.count { it[(it.size * 4 / 5).coerceAtMost(it.lastIndex)] > .20f }
-            return profile.takeIf { rms < .12 && typical.max() < .23f && noisyTargets <= 2 }
+            val linear = featureCount == 3
+            val noiseLimit = if (linear) .25f else .20f
+            val noisyTargets = errors.count { it[(it.size * 4 / 5).coerceAtMost(it.lastIndex)] > noiseLimit }
+            val rmsLimit = if (linear) .16 else .12
+            val worstLimit = if (linear) .27f else .23f
+            return profile.takeIf { rms < rmsLimit && typical.max() < worstLimit && noisyTargets <= 2 }
         }
     }
 }

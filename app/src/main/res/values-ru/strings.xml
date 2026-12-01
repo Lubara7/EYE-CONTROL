@@ -62,7 +62,7 @@
     <string name="calibration_invalid">Замеры слишком сильно различались. Повторите при равномерном освещении.</string>
     <string name="calibration_timeout">Время калибровки истекло</string>
     <string name="auto_calibrate">Повторная калибровка</string>
-    <string name="auto_calibrate_details">Запускайте калибровку при существенном изменении положения телефона или лица.</string>
+    <string name="auto_calibrate_details">Запускайте калибровку, если для управления взглядом в этой ориентации нужен профиль.</string>
     <string name="follow_dot">Следите взглядом за точкой</string>
     <string name="calibration_count">Точка %1$d из %2$d</string>
     <string name="video_mode">Жесты в ленте видео</string>
@@ -82,7 +82,7 @@
     <string name="edge_scroll">Прокрутка у края</string>
     <string name="edge_scroll_details">Задержите взгляд у верхнего или нижнего края по центру для прокрутки.</string>
     <string name="head_swipes">Свайпы поворотом головы</string>
-    <string name="head_swipes_details">Посмотрите прямо, затем ненадолго задержите поворот влево или вправо. Между свайпами возвращайте голову в центр.</string>
+    <string name="head_swipes_details">Сначала посмотрите прямо, затем поверните голову в сторону свайпа. Для повтора в ту же сторону вернитесь в центр.</string>
     <string name="head_swipe_angle">Угол срабатывания</string>
     <string name="degrees_value">%1$d°</string>
     <string name="haptics">Тактильная отдача</string>

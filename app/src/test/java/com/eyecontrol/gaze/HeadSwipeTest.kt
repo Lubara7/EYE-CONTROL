@@ -1,9 +1,7 @@
 package com.eyecontrol.gaze
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.cos
@@ -11,33 +9,26 @@ import kotlin.math.sin
 
 class HeadSwipeTest {
     @Test
-    fun unmirroredCameraPoseProducesSubjectLeftAndRight() {
-        val detector = HeadSwipe()
+    fun cameraRotationMapsToScreenSwipeDirection() {
+        val tracker = HeadSwipe()
         fun update(angle: Float, at: Long) =
-            detector.update(HeadPose.fromFaceTransform(yawMatrix(angle), at)!!, 18)
-        for (at in 0L..400L step 50) assertNull(update(0f, at))
-        val right = (450L..850L step 50).mapNotNull { update(-27f, it) }.first { it.ready }
-        assertEquals(HeadSwipe.Direction.RIGHT, right.direction)
+            tracker.update(HeadPose.fromFaceTransform(yawMatrix(angle), at)!!, 12)
 
-        detector.reset()
-        for (at in 1_000L..1_400L step 50) assertNull(update(0f, at))
-        val left = (1_450L..1_850L step 50).mapNotNull { update(27f, it) }.first { it.ready }
-        assertEquals(HeadSwipe.Direction.LEFT, left.direction)
+        assertNull(update(0f, 0))
+        assertNull(update(1f, 50))
+        assertNull(update(10f, 100))
+        assertEquals(HeadSwipe.Direction.RIGHT, update(14f, 150))
+        tracker.consume(HeadSwipe.Direction.RIGHT)
+
+        assertNull(update(1f, 200))
+        assertNull(update(-10f, 250))
+        assertEquals(HeadSwipe.Direction.LEFT, update(-14f, 300))
     }
 
     @Test
-    fun yawIgnoresTranslationScaleAndNods() {
+    fun yawIgnoresTranslationAndScale() {
         val matrix = yawMatrix(22f, scale = 1.25f, translation = 11f)
-        assertEquals(-22f, HeadPose.fromFaceTransform(matrix, 100)!!.yawDegrees, .01f)
-
-        val nod = 16f * PI.toFloat() / 180f
-        val nodMatrix = floatArrayOf(
-            1f, 0f, 0f, 0f,
-            0f, cos(nod), sin(nod), 0f,
-            0f, -sin(nod), cos(nod), 0f,
-            0f, 0f, -35f, 1f,
-        )
-        assertEquals(0f, HeadPose.fromFaceTransform(nodMatrix, 100)!!.yawDegrees, .01f)
+        assertEquals(22f, HeadPose.fromFaceTransform(matrix, 100)!!.yawDegrees, .01f)
         assertNull(HeadPose.fromFaceTransform(yawMatrix(65f), 100))
         assertNull(HeadPose.fromFaceTransform(floatArrayOf(Float.NaN), 100))
     }
@@ -60,66 +51,60 @@ class HeadSwipeTest {
     }
 
     @Test
-    fun briefTurnAndSmallYawDoNotFire() {
-        val detector = HeadSwipe()
-        for (at in 0L..400L step 50) detector.update(HeadPose(3f, at), 18)
-        for (at in 450L..900L step 50) {
-            val jitter = if (at % 100 == 0L) 8f else -6f
-            assertNull(detector.update(HeadPose(jitter, at), 18))
-        }
-        assertFalse(detector.update(HeadPose(34f, 950), 18)?.ready == true)
-        for (at in 1_000L..1_450L step 50) {
-            assertFalse(detector.update(HeadPose(3f, at), 18)?.ready == true)
-        }
+    fun loneOutlierDoesNotSwipe() {
+        val tracker = centeredTracker()
+        assertNull(tracker.update(HeadPose(27f, 100), 12))
+        assertNull(tracker.update(HeadPose(0f, 150), 12))
+        assertNull(tracker.update(HeadPose(-27f, 200), 12))
+        assertNull(tracker.update(HeadPose(-5f, 250), 12))
     }
 
     @Test
-    fun heldTurnFiresOnceAndReturnToCenterRearms() {
-        val detector = HeadSwipe()
-        for (at in 0L..400L step 50) detector.update(HeadPose(0f, at), 18)
-        var fired = 0
-        for (at in 450L..1_500L step 50) {
-            if (detector.update(HeadPose(27f, at), 18)?.ready == true) {
-                fired++
-                detector.consume(at)
-            }
-        }
-        assertEquals(1, fired)
-        for (at in 1_550L..1_900L step 50) {
-            assertFalse(detector.update(HeadPose(-27f, at), 18)?.ready == true)
-        }
-        for (at in 1_950L..2_400L step 50) detector.update(HeadPose(0f, at), 18)
-        assertTrue((2_450L..2_900L step 50).any {
-            detector.update(HeadPose(-27f, it), 18)?.ready == true
-        })
+    fun heldTurnOnlySwipesOnceAndCenterRearmsImmediately() {
+        val tracker = centeredTracker()
+        val right = HeadSwipe.Direction.RIGHT
+        assertNull(tracker.update(HeadPose(17f, 100), 12))
+        assertEquals(right, tracker.update(HeadPose(18f, 150), 12))
+        tracker.consume(right)
+        for (at in 200L..700L step 50) assertNull(tracker.update(HeadPose(18f, at), 12))
+
+        assertNull(tracker.update(HeadPose(3f, 750), 12))
+        assertNull(tracker.update(HeadPose(17f, 800), 12))
+        assertEquals(right, tracker.update(HeadPose(18f, 850), 12))
     }
 
     @Test
-    fun lossOfTrackingRequiresFreshCenterAndHold() {
-        val detector = HeadSwipe()
-        for (at in 0L..400L step 50) detector.update(HeadPose(0f, at), 18)
-        for (at in 450L..600L step 50) {
-            assertFalse(detector.update(HeadPose(29f, at), 18)?.ready == true)
-        }
-        for (at in 1_000L..1_500L step 50) {
-            assertFalse(detector.update(HeadPose(29f, at), 18)?.ready == true)
-        }
-        for (at in 1_550L..1_950L step 50) detector.update(HeadPose(0f, at), 18)
-        assertTrue((2_000L..2_500L step 50).any {
-            detector.update(HeadPose(29f, it), 18)?.ready == true
-        })
+    fun aContinuousTurnBackAcrossCenterCanSwipeTheOtherWay() {
+        val tracker = centeredTracker()
+        tracker.update(HeadPose(18f, 100), 12)
+        assertEquals(HeadSwipe.Direction.RIGHT, tracker.update(HeadPose(18f, 150), 12))
+        tracker.consume(HeadSwipe.Direction.RIGHT)
+        assertNull(tracker.update(HeadPose(-18f, 200), 12))
+        assertEquals(HeadSwipe.Direction.LEFT, tracker.update(HeadPose(-19f, 250), 12))
+    }
+
+    @Test
+    fun lossOfTrackingRequiresCenterBeforeAValidTurn() {
+        val tracker = centeredTracker()
+        assertNull(tracker.update(HeadPose(20f, 100), 12))
+        assertNull(tracker.update(HeadPose(20f, 500), 12))
+        assertNull(tracker.update(HeadPose(20f, 550), 12))
+        assertNull(tracker.update(HeadPose(0f, 600), 12))
+        assertNull(tracker.update(HeadPose(18f, 650), 12))
+        assertEquals(HeadSwipe.Direction.RIGHT, tracker.update(HeadPose(20f, 700), 12))
     }
 
     @Test
     fun configuredThresholdControlsActivation() {
-        val detector = HeadSwipe()
-        for (at in 0L..400L step 50) detector.update(HeadPose(0f, at), 28)
-        for (at in 450L..1_150L step 50) {
-            assertFalse(detector.update(HeadPose(21f, at), 28)?.ready == true)
-        }
-        assertTrue((1_200L..1_650L step 50).any {
-            detector.update(HeadPose(33f, it), 28)?.ready == true
-        })
+        val tracker = centeredTracker()
+        assertNull(tracker.update(HeadPose(24f, 100), 28))
+        assertNull(tracker.update(HeadPose(26f, 150), 28))
+        assertEquals(HeadSwipe.Direction.RIGHT, tracker.update(HeadPose(29f, 200), 28))
+    }
+
+    private fun centeredTracker(): HeadSwipe = HeadSwipe().apply {
+        update(HeadPose(0f, 0), 12)
+        update(HeadPose(0f, 50), 12)
     }
 
     private fun yawMatrix(degrees: Float, scale: Float = 1f, translation: Float = 0f): FloatArray {

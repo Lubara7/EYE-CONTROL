@@ -34,8 +34,32 @@ class GazeMathTest {
         assertNotNull(model)
         val target = Point(.71f, .29f)
         assertTrue(model!!.locate(sample(target, shift = .09f)).distance(target) < .055f)
-        assertFalse(model.moved(sample(target, shift = .10f)))
-        assertTrue(model.moved(sample(target, shift = .55f)))
+        assertTrue(model.locate(sample(target, shift = .55f)).x.isFinite())
+    }
+
+    @Test
+    fun gazeStillReturnsAPointWhenTheHeadMovesOutsideTheCalibratedPose() {
+        val headX = List(GazeProfile.FEATURE_COUNT) { if (it == 6) .25 else 0.0 }
+        val centeredY = List(GazeProfile.FEATURE_COUNT) { if (it == 0) .5 else 0.0 }
+        val profile = GazeProfile(headX, centeredY, List(5) { 0f })
+        val gaze = sample(Point(.5f, .5f)).copy(headX = .80f)
+        val atLimit = profile.locate(gaze.copy(headX = .40f))
+        assertEquals(atLimit.x, profile.locate(gaze).x, .0001f)
+        assertEquals(.5f, profile.locate(gaze).y, .0001f)
+    }
+
+    @Test
+    fun usableLinearCalibrationCanRecoverWhenStrictFitRejectsNoise() {
+        val groups = Calibration(0).points.map { target ->
+            target to List(12) { i ->
+                val gaze = if (i % 4 == 3) Point(target.x + .145f, target.y) else target
+                sample(gaze)
+            }
+        }
+        val profile = GazeProfile.train(groups)
+        assertNotNull(profile)
+        assertTrue(profile!!.horizontal.drop(3).all { it == 0.0 })
+        assertTrue(profile.locate(sample(Point(.72f, .71f))).distance(Point(.72f, .71f)) < .05f)
     }
 
     @Test

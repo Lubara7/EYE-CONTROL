@@ -22,7 +22,7 @@ data class EyeSettings(
     val haptics: Boolean = true,
     val edgeScroll: Boolean = false,
     val headSwipes: Boolean = false,
-    val headSwipeDegrees: Int = 18,
+    val headSwipeDegrees: Int = 12,
     val tiktok: Boolean = false,
     val topZone: Float = .21f,
     val bottomZone: Float = .21f,
@@ -64,6 +64,11 @@ object EyeRuntime {
         preferences = context.applicationContext.getSharedPreferences("eyecontrol", Context.MODE_PRIVATE)
         val p = preferences
         val defaults = EyeSettings()
+        val savedHeadAngle = p.getInt("headSwipeDegrees", defaults.headSwipeDegrees)
+        val headAngle = if (!p.getBoolean("quickHeadSwipes", false) && savedHeadAngle == 18) {
+            defaults.headSwipeDegrees
+        } else savedHeadAngle.coerceIn(10, 30)
+        p.edit().putBoolean("quickHeadSwipes", true).putInt("headSwipeDegrees", headAngle).apply()
         settings.value = EyeSettings(
             sensitivity = p.getFloat("sensitivity", defaults.sensitivity),
             smoothing = p.getFloat("smoothing", defaults.smoothing),
@@ -75,7 +80,7 @@ object EyeRuntime {
             haptics = p.getBoolean("haptics", defaults.haptics),
             edgeScroll = p.getBoolean("edgeScroll", defaults.edgeScroll),
             headSwipes = p.getBoolean("headSwipes", defaults.headSwipes),
-            headSwipeDegrees = p.getInt("headSwipeDegrees", defaults.headSwipeDegrees),
+            headSwipeDegrees = headAngle,
             tiktok = p.getBoolean("tiktok", defaults.tiktok),
             topZone = p.getFloat("topZone", defaults.topZone),
             bottomZone = p.getFloat("bottomZone", defaults.bottomZone),
@@ -100,8 +105,33 @@ object EyeRuntime {
             .apply()
     }
 
-    fun loadProfile(display: String): GazeProfile? = runCatching {
-        val json = JSONObject(preferences.getString("calibration-v2-$display", null) ?: return null)
+    fun loadProfile(display: String): GazeProfile? {
+        val exact = "calibration-v2-$display"
+        readProfile(exact)?.let { return it }
+
+        val rotation = display.substringBefore('-')
+        val aspect = viewportAspect(display.substringAfter('-')) ?: return null
+        val prefix = "calibration-v2-$rotation-"
+        return preferences.all.keys.asSequence()
+            .filter { it != exact && it.startsWith(prefix) }
+            .mapNotNull { key ->
+                viewportAspect(key.removePrefix(prefix))?.let { ratio ->
+                    key to kotlin.math.abs(ratio / aspect - 1f)
+                }
+            }
+            .filter { it.second <= .08f }
+            .sortedBy { it.second }
+            .firstNotNullOfOrNull { readProfile(it.first) }
+    }
+
+    private fun viewportAspect(dimensions: String): Float? {
+        val width = dimensions.substringBefore('x').toIntOrNull() ?: return null
+        val height = dimensions.substringAfter('x').toIntOrNull() ?: return null
+        return if (width > 0 && height > 0) width.toFloat() / height else null
+    }
+
+    private fun readProfile(key: String): GazeProfile? = runCatching {
+        val json = JSONObject(preferences.getString(key, null) ?: return null)
         fun doubles(key: String) = json.getJSONArray(key).let { values ->
             List(values.length()) { values.getDouble(it) }
         }

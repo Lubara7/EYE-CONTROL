@@ -62,7 +62,7 @@
     <string name="calibration_invalid">The gaze samples varied too much. Try again with even lighting.</string>
     <string name="calibration_timeout">Calibration timed out</string>
     <string name="auto_calibrate">Automatic recalibration</string>
-    <string name="auto_calibrate_details">Recalibrate when the phone orientation or your position changes significantly.</string>
+    <string name="auto_calibrate_details">Start calibration when gaze control has no matching profile for this orientation.</string>
     <string name="follow_dot">Follow the dot with your eyes</string>
     <string name="calibration_count">Point %1$d of %2$d</string>
     <string name="video_mode">Video feed gestures</string>
@@ -82,7 +82,7 @@
     <string name="edge_scroll">Edge scrolling</string>
     <string name="edge_scroll_details">Look near the top or bottom center and hold to scroll.</string>
     <string name="head_swipes">Head-turn swipes</string>
-    <string name="head_swipes_details">Face the screen, then briefly hold a left or right turn. Return to center between swipes.</string>
+    <string name="head_swipes_details">Look straight briefly, then turn left or right to swipe. Return to center to repeat a swipe in the same direction.</string>
     <string name="head_swipe_angle">Trigger angle</string>
     <string name="degrees_value">%1$d°</string>
     <string name="haptics">Haptic feedback</string>

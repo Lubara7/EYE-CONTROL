@@ -317,7 +317,7 @@ fun EyeControl(
                                     if (prefs.headSwipes) {
                                         Divider()
                                         Tune(R.string.head_swipe_angle, stringResource(R.string.degrees_value, prefs.headSwipeDegrees),
-                                            prefs.headSwipeDegrees.toFloat(), 12f..30f, 17) { value ->
+                                            prefs.headSwipeDegrees.toFloat(), 10f..30f, 19) { value ->
                                             editing { it.copy(headSwipeDegrees = value.roundToInt()) }
                                         }
                                     }

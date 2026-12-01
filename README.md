@@ -12,7 +12,7 @@ On Android versions that restrict Accessibility for sideloaded apps, open EyeCon
 
 Enable **TikTok mode** in EyeControl and open the portrait video feed. Look at the center, then hold your gaze near the bottom for the next video (swipe up) or near the top for the previous one (swipe down). Return to the center between swipes. The cursor shows the swipe direction while timing the hold. The floating menu offers explicit taps for recognizable playback, like and comment controls. Automatic background taps are disabled while TikTok mode is active in TikTok. Typing and recognized sheets suspend gaze-zone swipes.
 
-To enable horizontal swipes, open **Gestures → Head-turn swipes**. With tracking active, open an app and hold your head straight for a moment. Briefly turn left to swipe left or right to swipe right, then return to center before repeating. The trigger angle is adjustable from 12° to 30°. The detector runs on the face pose from the same camera frames. An active head turn takes priority over gaze and dwell actions. Android input windows and the floating menu suspend head swipes.
+To enable horizontal swipes, open **Gestures → Head-turn swipes**. With tracking active, open an app and briefly face the screen. Turn left for a right-to-left finger swipe or right for a left-to-right finger swipe. Return to center to repeat in the same direction. A turn is recognized from two nearby camera frames, with an adjustable angle from 10° to 30°. The default is 12°. Head swipes can run before gaze calibration. An accepted swipe briefly takes precedence over gaze actions. Android input windows and the floating menu suspend head swipes.
 
 ## Head-tracking research
 
