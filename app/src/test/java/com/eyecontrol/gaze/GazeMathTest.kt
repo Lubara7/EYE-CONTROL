@@ -97,6 +97,20 @@ class GazeMathTest {
     }
 
     @Test
+    fun nearbySteadyFixationMovesTheCursorAtMaximumSmoothing() {
+        val filter = GazeFilter()
+        val base = Point(.50f, .50f)
+        assertEquals(base, filter.update(base, 0, 1f))
+        assertEquals(base, filter.update(Point(.53f, .50f), 50, 1f))
+        var cursor = base
+        for (at in 100L..750L step 50L) {
+            cursor = filter.update(Point(.53f, .50f), at, 1f)
+        }
+        assertTrue(cursor.x > .51f)
+        assertEquals(.5f, cursor.y, .001f)
+    }
+
+    @Test
     fun dwellFiresOnceBeforeMovingAway() {
         val gate = DwellGate()
         val point = Point(.30f, .4f)

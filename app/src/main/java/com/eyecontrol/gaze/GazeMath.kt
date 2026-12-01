@@ -49,6 +49,7 @@ data class Reading(
     val processingMs: Long = 0,
     val fps: Int = 0,
     val headPose: HeadPose? = null,
+    val eyes: EyeOpenness? = null,
 )
 
 object IrisTracker {
@@ -71,12 +72,14 @@ object IrisTracker {
             val dy = to.y - from.y
             return Point(dx * axis.x + dy * axis.y, -dx * axis.y + dy * axis.x)
         }
-        fun eye(left: Int, right: Int, upper: Int, lower: Int, center: Int): Point? {
+        fun opening(left: Int, right: Int, upper: Int, lower: Int): Float {
+            val width = project(p(left), p(right)).x
+            return if (width > .001f) project(p(upper), p(lower)).y / width else Float.NaN
+        }
+        fun eye(left: Int, right: Int, center: Int): Point {
             val first = p(left)
             val last = p(right)
             val width = project(first, last).x
-            val opening = project(p(upper), p(lower)).y
-            if (width <= .001f || opening / width < .115f) return null
             val middle = first.lerp(last, .5f)
             val ring = (center + 1..center + 4).map(::p)
             val iris = p(center).lerp(Point(ring.map { it.x }.average().toFloat(),
@@ -84,13 +87,18 @@ object IrisTracker {
             val relative = project(middle, iris)
             return Point(relative.x / width, relative.y / width)
         }
-        val left = eye(33, 133, 159, 145, 468)
-        val right = eye(362, 263, 386, 374, 473)
         val nose = project(a.lerp(b, .5f), p(1))
         val yaw = (landmarks[263].z - landmarks[33].z) * aspect / faceWidth
-        if (abs(yaw) > .58f || abs(axis.y) > .65f) return Reading(Signal.ANGLE, light = light)
-        if (left == null || right == null) return Reading(Signal.BLINK, light = light)
-        if (left.distance(right) > .30f) return Reading(Signal.ANGLE, light = light)
+        val leftOpen = opening(33, 133, 159, 145)
+        val rightOpen = opening(362, 263, 386, 374)
+        if (!leftOpen.isFinite() || !rightOpen.isFinite() || abs(yaw) > .58f || abs(axis.y) > .65f) {
+            return Reading(Signal.ANGLE, light = light)
+        }
+        val eyes = EyeOpenness(leftOpen, rightOpen, at)
+        if (leftOpen < .115f || rightOpen < .115f) return Reading(Signal.BLINK, light = light, eyes = eyes)
+        val left = eye(33, 133, 468)
+        val right = eye(362, 263, 473)
+        if (left.distance(right) > .30f) return Reading(Signal.ANGLE, light = light, eyes = eyes)
         val gaze = left.lerp(right, .5f)
         val center = a.lerp(b, .5f)
         return Reading(
@@ -106,6 +114,7 @@ object IrisTracker {
                 at = at,
             ),
             light,
+            eyes = eyes,
         )
     }
 }
@@ -243,7 +252,10 @@ class GazeFilter {
         val distance = prior.distance(measured)
         // Alternating outliers can dominate a three-frame median. Confirm large shifts in adjacent frames.
         if (distance > .09f && (prior.distance(b) < .055f || b.distance(input) > .085f)) return prior
-        val deadZone = .012f + .026f * smoothing
+        // A small intentional shift survives smoothing when three readings converge.
+        val settled = a.distance(measured) <= .012f && b.distance(measured) <= .012f &&
+            input.distance(measured) <= .012f
+        val deadZone = if (settled) .009f + .008f * smoothing else .012f + .026f * smoothing
         if (distance <= deadZone) return prior
         val tau = (42f + 275f * smoothing) / (1f + 18f * distance)
         val alpha = 1f - exp(-elapsed.coerceIn(12, 150) / tau)

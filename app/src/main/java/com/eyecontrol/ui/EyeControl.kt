@@ -84,6 +84,7 @@ import com.eyecontrol.BuildConfig
 import com.eyecontrol.CalibrationStatus
 import com.eyecontrol.CameraPhase
 import com.eyecontrol.CameraTrackingService
+import com.eyecontrol.ControlMode
 import com.eyecontrol.EyeRuntime
 import com.eyecontrol.EyeSettings
 import com.eyecontrol.EyeStatus
@@ -94,6 +95,7 @@ import kotlin.math.roundToInt
 private enum class Page(val title: Int, val caption: Int, val mark: String, val tint: Long) {
     HOME(R.string.app_name, R.string.access_tag, "◎", 0xFF2D77E6),
     TRACKING(R.string.tracking, R.string.tracking_summary, "◎", 0xFF2D77E6),
+    GUIDE(R.string.guide, R.string.guide_summary, "?", 0xFF3565BC),
     CALIBRATION(R.string.calibration, R.string.calibration_summary, "⌾", 0xFF7259C5),
     TIKTOK(R.string.tiktok, R.string.tiktok_summary, "♪", 0xFFCA4C79),
     CURSOR(R.string.cursor, R.string.cursor_summary, "◉", 0xFF3977DE),
@@ -112,6 +114,7 @@ fun EyeControl(
     editing: ((EyeSettings) -> EyeSettings) -> Unit,
     onTracking: () -> Unit,
     onCalibration: () -> Unit,
+    onRecenter: () -> Unit,
     onAccessibility: () -> Unit,
     onAppSettings: () -> Unit,
     onBattery: () -> Unit,
@@ -208,7 +211,7 @@ fun EyeControl(
                             Page.HOME -> {
                                 Hero(status, onPrimary = { act(onTracking) }, onCalibration = { navigate(Page.CALIBRATION) })
                                 val groups = listOf(
-                                    R.string.group_control to listOf(Page.TRACKING, Page.CALIBRATION, Page.TIKTOK),
+                                    R.string.group_control to listOf(Page.TRACKING, Page.CALIBRATION, Page.TIKTOK, Page.GUIDE),
                                     R.string.group_custom to listOf(Page.CURSOR, Page.SENSITIVITY, Page.GESTURES, Page.APPEARANCE),
                                     R.string.group_device to listOf(Page.POWER, Page.DIAGNOSTICS, Page.ABOUT),
                                 )
@@ -224,6 +227,10 @@ fun EyeControl(
                             }
                             Page.TRACKING -> {
                                 Hero(status, { act(onTracking) }, { navigate(Page.CALIBRATION) })
+                                ControlModeCard(prefs.mode) { mode -> act { editing { it.copy(mode = mode) } } }
+                                if (prefs.mode == ControlMode.HEAD && status.camera == CameraPhase.ACTIVE) {
+                                    GlassCard { ActionRow(R.string.recenter_head, R.string.recenter_details) { act(onRecenter) } }
+                                }
                                 GlassCard {
                                     ActionRow(R.string.open_accessibility, R.string.accessibility_description, onAccessibility)
                                     Divider()
@@ -234,6 +241,42 @@ fun EyeControl(
                                         Divider()
                                         ActionRow(if (status.paused) R.string.resume else R.string.pause, R.string.pause_details, onPause)
                                     }
+                                }
+                            }
+                            Page.GUIDE -> {
+                                Heading(R.string.guide_setup)
+                                GlassCard {
+                                    Paragraph(R.string.guide_start)
+                                    Divider()
+                                    ActionRow(R.string.open_accessibility, R.string.accessibility_description, onAccessibility)
+                                    Divider()
+                                    NavRow(Page.TRACKING) { navigate(Page.TRACKING) }
+                                }
+                                Heading(R.string.control_eyes)
+                                GlassCard {
+                                    Paragraph(R.string.guide_eyes)
+                                    Divider()
+                                    NavRow(Page.CALIBRATION) { navigate(Page.CALIBRATION) }
+                                }
+                                Heading(R.string.control_head)
+                                GlassCard {
+                                    Paragraph(R.string.guide_head)
+                                    Divider()
+                                    NavRow(Page.GESTURES) { navigate(Page.GESTURES) }
+                                }
+                                Heading(R.string.double_blink)
+                                GlassCard { Paragraph(R.string.guide_blink) }
+                                Heading(R.string.tiktok)
+                                GlassCard {
+                                    Paragraph(R.string.guide_tiktok)
+                                    Divider()
+                                    NavRow(Page.TIKTOK) { navigate(Page.TIKTOK) }
+                                }
+                                Heading(R.string.diagnostics)
+                                GlassCard {
+                                    Paragraph(R.string.guide_troubleshoot)
+                                    Divider()
+                                    NavRow(Page.DIAGNOSTICS) { navigate(Page.DIAGNOSTICS) }
                                 }
                             }
                             Page.CALIBRATION -> {
@@ -252,24 +295,34 @@ fun EyeControl(
                                 }
                             }
                             Page.TIKTOK -> {
-                                GlassCard {
-                                    Toggle(R.string.video_mode, R.string.video_mode_details, prefs.tiktok,
-                                        { editing { it.copy(tiktok = !it.tiktok) } })
-                                    Divider()
-                                    Paragraph(R.string.video_instructions)
+                                if (prefs.mode == ControlMode.HEAD) {
+                                    GlassCard {
+                                        Toggle(R.string.head_vertical_swipes, R.string.head_vertical_details,
+                                            prefs.headVerticalSwipes, { editing { it.copy(headVerticalSwipes = !it.headVerticalSwipes) } })
+                                        Divider()
+                                        Paragraph(R.string.head_tiktok_instructions)
+                                    }
+                                } else {
+                                    GlassCard {
+                                        Toggle(R.string.video_mode, R.string.video_mode_details, prefs.tiktok,
+                                            { editing { it.copy(tiktok = !it.tiktok) } })
+                                        Divider()
+                                        Paragraph(R.string.video_instructions)
+                                    }
+                                    GlassCard {
+                                        Tune(R.string.top_zone, "${(prefs.topZone * 100).roundToInt()}%",
+                                            prefs.topZone, .07f.. .27f) { value -> editing { it.copy(topZone = value) } }
+                                        Divider()
+                                        Tune(R.string.bottom_zone, "${(prefs.bottomZone * 100).roundToInt()}%",
+                                            prefs.bottomZone, .07f.. .27f) { value -> editing { it.copy(bottomZone = value) } }
+                                        Divider()
+                                        Tune(R.string.video_hold, stringResource(R.string.ms_value, prefs.videoDwellMs),
+                                            prefs.videoDwellMs.toFloat(), 650f..2_000f) { value ->
+                                            editing { it.copy(videoDwellMs = (value / 25).roundToInt() * 25) }
+                                        }
+                                    }
                                 }
                                 GlassCard {
-                                    Tune(R.string.top_zone, "${(prefs.topZone * 100).roundToInt()}%",
-                                        prefs.topZone, .07f.. .27f) { value -> editing { it.copy(topZone = value) } }
-                                    Divider()
-                                    Tune(R.string.bottom_zone, "${(prefs.bottomZone * 100).roundToInt()}%",
-                                        prefs.bottomZone, .07f.. .27f) { value -> editing { it.copy(bottomZone = value) } }
-                                    Divider()
-                                    Tune(R.string.video_hold, stringResource(R.string.ms_value, prefs.videoDwellMs),
-                                        prefs.videoDwellMs.toFloat(), 650f..2_000f) { value ->
-                                        editing { it.copy(videoDwellMs = (value / 25).roundToInt() * 25) }
-                                    }
-                                    Divider()
                                     if (CameraTrackingService.active(status.camera)) {
                                         ActionRow(if (status.paused) R.string.resume else R.string.pause, R.string.pause_details, onPause)
                                     } else {
@@ -296,33 +349,43 @@ fun EyeControl(
                                 Paragraph(R.string.smoothing_details)
                             }
                             Page.GESTURES -> {
+                                ControlModeCard(prefs.mode) { mode -> act { editing { it.copy(mode = mode) } } }
                                 GlassCard {
-                                    Toggle(R.string.dwell, R.string.dwell_details, prefs.dwell,
-                                        { editing { it.copy(dwell = !it.dwell) } })
-                                    Divider()
-                                    Tune(R.string.dwell_time, stringResource(R.string.ms_value, prefs.dwellMs),
-                                        prefs.dwellMs.toFloat(), 450f..2_000f) { value ->
-                                        editing { it.copy(dwellMs = (value / 25).roundToInt() * 25) }
-                                    }
-                                    Divider()
-                                    Toggle(R.string.edge_scroll, R.string.edge_scroll_details, prefs.edgeScroll,
-                                        { editing { it.copy(edgeScroll = !it.edgeScroll) } })
+                                    Paragraph(R.string.guide_blink)
                                     Divider()
                                     Toggle(R.string.haptics, R.string.haptics_details, prefs.haptics,
                                         { editing { it.copy(haptics = !it.haptics) } })
                                 }
-                                GlassCard {
-                                    Toggle(R.string.head_swipes, R.string.head_swipes_details, prefs.headSwipes,
-                                        { editing { it.copy(headSwipes = !it.headSwipes) } })
-                                    if (prefs.headSwipes) {
+                                if (prefs.mode == ControlMode.HEAD) {
+                                    GlassCard {
+                                        Toggle(R.string.head_swipes, R.string.head_swipes_details, prefs.headHorizontalSwipes,
+                                            { editing { it.copy(headHorizontalSwipes = !it.headHorizontalSwipes) } })
                                         Divider()
-                                        Tune(R.string.head_swipe_angle, stringResource(R.string.degrees_value, prefs.headSwipeDegrees),
-                                            prefs.headSwipeDegrees.toFloat(), 10f..30f, 19) { value ->
-                                            editing { it.copy(headSwipeDegrees = value.roundToInt()) }
+                                        Toggle(R.string.head_vertical_swipes, R.string.head_vertical_details, prefs.headVerticalSwipes,
+                                            { editing { it.copy(headVerticalSwipes = !it.headVerticalSwipes) } })
+                                        if (prefs.headHorizontalSwipes || prefs.headVerticalSwipes) {
+                                            Divider()
+                                            Tune(R.string.head_swipe_angle, stringResource(R.string.degrees_value, prefs.headSwipeDegrees),
+                                                prefs.headSwipeDegrees.toFloat(), 10f..30f, 19) { value ->
+                                                editing { it.copy(headSwipeDegrees = value.roundToInt()) }
+                                            }
                                         }
                                     }
+                                } else {
+                                    GlassCard {
+                                        Toggle(R.string.dwell, R.string.dwell_details, prefs.dwell,
+                                            { editing { it.copy(dwell = !it.dwell) } })
+                                        Divider()
+                                        Tune(R.string.dwell_time, stringResource(R.string.ms_value, prefs.dwellMs),
+                                            prefs.dwellMs.toFloat(), 450f..2_000f) { value ->
+                                            editing { it.copy(dwellMs = (value / 25).roundToInt() * 25) }
+                                        }
+                                        Divider()
+                                        Toggle(R.string.edge_scroll, R.string.edge_scroll_details, prefs.edgeScroll,
+                                            { editing { it.copy(edgeScroll = !it.edgeScroll) } })
+                                    }
                                 }
-                                GlassCard { Paragraph(R.string.gesture_instructions) }
+                                GlassCard { NavRow(Page.GUIDE) { navigate(Page.GUIDE) } }
                             }
                             Page.APPEARANCE -> GlassCard {
                                 Text(stringResource(R.string.theme), Modifier.padding(start = 18.dp, top = 17.dp),
@@ -360,8 +423,10 @@ fun EyeControl(
                                     Metric(R.string.camera, stringResource(cameraLabel(status)))
                                     Divider()
                                     Metric(R.string.signal, stringResource(signalLabel(status.reading.signal)))
-                                    Divider()
-                                    Metric(R.string.calibration, stringResource(calibrationLabel(status)))
+                                    if (prefs.mode == ControlMode.EYES) {
+                                        Divider()
+                                        Metric(R.string.calibration, stringResource(calibrationLabel(status)))
+                                    }
                                     Divider()
                                     Metric(R.string.frame_rate, stringResource(R.string.fps_value, status.reading.fps))
                                     Divider()
@@ -398,6 +463,22 @@ fun EyeControl(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ControlModeCard(mode: ControlMode, onChange: (ControlMode) -> Unit) {
+    GlassCard {
+        Text(stringResource(R.string.control_mode), Modifier.padding(start = 18.dp, top = 17.dp),
+            fontWeight = FontWeight.Medium)
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((option, label) in listOf(ControlMode.EYES to R.string.control_eyes, ControlMode.HEAD to R.string.control_head)) {
+                FilterChip(selected = mode == option, onClick = { onChange(option) },
+                    label = { Text(stringResource(label)) })
+            }
+        }
+        Paragraph(if (mode == ControlMode.HEAD) R.string.control_head_details else R.string.control_eyes_details)
     }
 }
 

@@ -12,8 +12,10 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
+import com.eyecontrol.ControlMode
 import com.eyecontrol.EyeRuntime
 import com.eyecontrol.R
+import com.eyecontrol.gaze.HeadSwipe
 import com.eyecontrol.gaze.Point
 import com.eyecontrol.gaze.Signal
 import kotlin.math.min
@@ -33,6 +35,7 @@ enum class Command(val label: Int, val glyph: String) {
     PAUSE(R.string.pause, "Ⅱ"),
     RESUME(R.string.resume, "▷"),
     CALIBRATE(R.string.calibration, "◎"),
+    CENTER_HEAD(R.string.recenter_head, "◎"),
     STOP(R.string.stop, "■"),
     CLOSE(R.string.close, "×"),
     NEWS_NEXT(R.string.next_video, "↓"),
@@ -63,6 +66,8 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
     private var highlight: Rect? = null
     private var focusedCommand: Command? = null
     private var swipeDirection: String? = null
+    private var headArrow: String? = null
+    private var headArrowUntil = 0L
     private var targetMovedAt = 0L
     private var priorTarget: Point? = null
     var calibration: CalibrationDrawing? = null
@@ -91,7 +96,7 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
 
     fun render(
         point: Point?, fill: Float = 0f, target: Rect? = null, command: Command? = null,
-        fps: Int = 0, swipeArrow: String? = null,
+        fps: Int = 0,
     ) {
         if (point != cursor) {
             previous = drawn
@@ -101,13 +106,20 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
         progress = fill
         highlight = target
         focusedCommand = command
-        swipeDirection = swipeArrow ?: when (command) {
+        swipeDirection = when (command) {
             Command.NEWS_NEXT -> "↑"
             Command.NEWS_PREVIOUS -> "↓"
             else -> null
         }
         frameMs = if (fps > 0) (1000f / fps).coerceIn(24f, 90f) else 55f
         postInvalidateOnAnimation()
+    }
+
+    fun showHeadSwipe(direction: HeadSwipe.Direction, now: Long) {
+        headArrow = direction.glyph
+        headArrowUntil = now + 550
+        postInvalidateOnAnimation()
+        postInvalidateDelayed(550)
     }
 
     private fun bounds(): RectF {
@@ -136,13 +148,14 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
     fun buttons(): List<Pair<Command, RectF>> {
         if (width <= 0 || height <= 0 || calibration != null) return emptyList()
         if (!menuOpen) return listOf(Command.MENU to menuBounds())
+        val center = if (EyeRuntime.settings.value.mode == ControlMode.HEAD) Command.CENTER_HEAD else Command.CALIBRATE
         val actions = when {
-            paused -> listOf(Command.RESUME, Command.CALIBRATE, Command.STOP, Command.CLOSE)
+            paused -> listOf(Command.RESUME, center, Command.STOP, Command.CLOSE)
             else -> buildList {
                 addAll(listOf(Command.BACK, Command.HOME, Command.RECENTS, Command.UP,
                     Command.DOWN, Command.LEFT, Command.RIGHT))
                 addAll(videoActions)
-                addAll(listOf(Command.PAUSE, Command.CALIBRATE, Command.STOP, Command.CLOSE))
+                addAll(listOf(Command.PAUSE, center, Command.STOP, Command.CLOSE))
             }
         }
         val area = bounds()
@@ -213,7 +226,9 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
         paint.strokeWidth = 2 * dp
         canvas.drawCircle(position.x, position.y, radius - dp, paint)
         paint.style = Paint.Style.FILL
-        val arrow = swipeDirection
+        val arrow = headArrow.takeIf {
+            EyeRuntime.settings.value.mode == ControlMode.HEAD && SystemClock.elapsedRealtime() < headArrowUntil
+        } ?: swipeDirection
         if (progress > 0f) {
             val fill = drawRect.apply {
                 set(position.x - radius, position.y - radius, position.x + radius, position.y + radius)

@@ -1,6 +1,7 @@
 package com.eyecontrol
 
 import android.graphics.Rect
+import com.eyecontrol.gaze.HeadSwipe
 import com.eyecontrol.gaze.Point
 import com.eyecontrol.ui.Command
 
@@ -116,6 +117,12 @@ class TikTokControls {
             Command.NEWS_NEXT -> Point(.50f, .79f) to Point(.50f, .28f)
             Command.NEWS_PREVIOUS -> Point(.50f, .28f) to Point(.50f, .79f)
             else -> error("Not a video swipe: $command")
+        }
+
+        fun videoCommand(direction: HeadSwipe.Direction): Command? = when (direction) {
+            HeadSwipe.Direction.DOWN -> Command.NEWS_NEXT
+            HeadSwipe.Direction.UP -> Command.NEWS_PREVIOUS
+            HeadSwipe.Direction.LEFT, HeadSwipe.Direction.RIGHT -> null
         }
     }
 }

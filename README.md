@@ -1,18 +1,17 @@
 # EyeControl
 
-Android accessibility app for controlling a phone with your eyes. It uses CameraX, MediaPipe Face Landmarker, Jetpack Compose and Android Accessibility. EyeControl targets Android 17 (API 37) and supports Android 8 (API 26) and later.
+Android accessibility app for hands-free phone control. It uses CameraX, MediaPipe Face Landmarker, Jetpack Compose and Android Accessibility. EyeControl targets Android 17 (API 37) and supports Android 8 (API 26) and later.
 
-## Installation
+## Installation and controls
 
-Download the APK from [GitHub Releases](https://github.com/Lubara7/EYE-CONTROL/releases). Open EyeControl, enable its service under Android Accessibility, then return to the app and start tracking. Grant the front camera permission. Hold the phone steady at eye level and follow the calibration targets.
+Download the APK from [GitHub Releases](https://github.com/Lubara7/EYE-CONTROL/releases). Enable EyeControl in Android Accessibility, then return to the app. In **Hands-free control**, choose **Eyes** or **Head**, start tracking and grant camera access. The app includes a **How to use** guide.
 
-The floating button opens the action menu with Dwell Control. Stop tracking from the menu, the foreground notification, the main screen or the Quick Settings tile. The tile opens the app when tracking is off so the camera service can start from a visible activity.
+- **Eyes.** Hold the phone steady at eye level and follow the calibration targets. Look at a control to aim. You can enable dwell tapping and edge scrolling under **Gestures**.
+- **Head.** Face the center when tracking starts. Move your head smoothly to aim. In **Gestures**, enable horizontal and vertical swipes independently. A quick turn or nod from the center fires one swipe. Return to center to repeat, or use **Recenter** if you reposition the phone.
+- **Click.** Aim at a control and blink both eyes twice quickly, opening them between blinks. Double blink on the floating button to open the action menu. Stop tracking from the menu, notification, main screen or Quick Settings tile.
+- **TikTok.** In Eyes mode, enable **Video feed gestures** and hold your gaze in the lower zone for the next video or upper zone for the previous one. In Head mode, enable vertical swipes in **Gestures** or **TikTok mode**. Move your chin down for the next video or up for the previous one. Return to center after each swipe. The head gesture arrow shows the physical movement. Recognized comments and editing panels suspend automatic feed gestures.
 
 On Android versions that restrict Accessibility for sideloaded apps, open EyeControl’s Android app info and check the system menu for **Allow restricted settings**. Availability depends on how the app was installed and the device’s policies. [Android restricted settings help](https://support.google.com/android/answer/12623953) On ColorOS or OxygenOS, use **Power** in EyeControl to reach the application battery settings if the system interrupts a session. The camera stops when the screen turns off.
-
-Enable **TikTok mode** in EyeControl and open the portrait video feed. Look at the center, then hold your gaze near the bottom for the next video (swipe up) or near the top for the previous one (swipe down). Return to the center between swipes. The cursor shows the swipe direction while timing the hold. The floating menu offers explicit taps for recognizable playback, like and comment controls. Automatic background taps are disabled while TikTok mode is active in TikTok. Typing and recognized sheets suspend gaze-zone swipes.
-
-To enable horizontal swipes, open **Gestures → Head-turn swipes**. With tracking active, open an app and briefly face the screen. Turn left for a right-to-left finger swipe or right for a left-to-right finger swipe. Return to center to repeat in the same direction. A turn is recognized from two nearby camera frames, with an adjustable angle from 10° to 30°. The default is 12°. Head swipes can run before gaze calibration. An accepted swipe briefly takes precedence over gaze actions. Android input windows and the floating menu suspend head swipes.
 
 ## Head-tracking research
 

@@ -1,17 +1,19 @@
-# EyeControl 1.1.1
+# EyeControl 1.2.0
 
 ## Русский
 
-- Курсор и жесты взглядом продолжают работать после калибровки при обычном изменении позы. Успешная калибровка возобновляет управление после паузы. Сохранённый профиль также используется при небольшом изменении размеров окна в той же ориентации.
-- Направление поворота головы исправлено. Поворот вправо отправляет свайп слева направо, поворот влево — справа налево.
-- Для свайпа достаточно короткого поворота. Стандартный порог снижен до 12°. Чтобы повторить движение в ту же сторону, верните голову в центр и поверните снова. Незавершённый поворот больше не прерывает управление взглядом.
+- В «Управлении без рук» можно выбрать «Глаза» или «Голова». Первый режим использует сохранённую калибровку взгляда. Во втором курсор движется от поворотов и наклонов головы.
+- Нажатие и плавающее меню доступны двойным морганием в обоих режимах. Удержание взгляда можно отдельно включить в «Жестах».
+- В режиме «Голова» горизонтальные и вертикальные свайпы включаются отдельно. В TikTok движение подбородком вниз открывает следующее видео, вверх — предыдущее. Стрелка показывает направление головы. В других приложениях свайп идёт в направлении движения.
+- Раздел «Как пользоваться» объясняет запуск, калибровку, нажатия, жесты и диагностику.
 
-Подписанное обновление устанавливается поверх 1.1.0. Работа фронтальной камеры на физическом OnePlus 15R требует проверки на устройстве.
+При обновлении с 1.1.1 ранее включённые свайпы головой выбирают режим «Голова». Для владельцев прошлой версии действует та же подпись APK. Проверка на физическом OnePlus 15R не проводилась.
 
 ## English
 
-- Gaze control keeps using the calibrated profile through pose changes. Completing calibration now resumes tracking if it was paused, and a matching profile can be reused after a small viewport size change.
-- Horizontal head swipe directions are corrected. A quick turn triggers the swipe without a hold timer. Return to center to repeat in the same direction.
-- Incomplete head turns leave gaze controls available. The default head swipe threshold is 12°.
+- Choose Eyes or Head under Hands-free control. Eyes uses your saved gaze profile. Head uses smooth turns and nods to move the cursor.
+- Double blink to click or open the floating menu in either mode. Dwell tapping remains available as an option in Eyes mode.
+- Enable horizontal and vertical head swipes independently. In TikTok, chin down opens the next video and chin up opens the previous one. The arrow shows the physical direction of the head movement.
+- The in-app guide covers setup, calibration, clicking, swiping, and troubleshooting.
 
-The signed APK installs over 1.1.0. The physical OnePlus 15R is outside automated test coverage.
+Updates preserve the signing certificate. A physical OnePlus 15R was outside the test coverage.

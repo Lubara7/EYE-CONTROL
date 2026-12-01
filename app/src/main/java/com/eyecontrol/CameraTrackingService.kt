@@ -182,7 +182,7 @@ class CameraTrackingService : LifecycleService() {
             val start = SystemClock.elapsedRealtime()
             val requestedFps = EyeRuntime.settings.value.fps
             val fpsCeiling = when {
-                EyeRuntime.status.value.let { it.paused && it.calibration != CalibrationStatus.RUNNING } -> 4
+                EyeRuntime.status.value.let { it.paused && it.calibration != CalibrationStatus.RUNNING } -> 12
                 Build.VERSION.SDK_INT >= 29 &&
                     power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE -> 10
                 power.isPowerSaveMode -> 12
@@ -246,7 +246,7 @@ class CameraTrackingService : LifecycleService() {
             }
             if (running && cameraAvailable) {
                 val reading = IrisTracker.estimate(landmarks, frame.width.toFloat() / frame.height, light / 25, start)
-                val headPose = if (EyeRuntime.settings.value.headSwipes &&
+                val headPose = if (EyeRuntime.settings.value.mode == ControlMode.HEAD &&
                     (reading.signal == Signal.GOOD || reading.signal == Signal.BLINK || reading.signal == Signal.ANGLE)
                 ) {
                     result.facialTransformationMatrixes().orElse(emptyList()).firstOrNull()

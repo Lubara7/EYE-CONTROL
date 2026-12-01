@@ -11,17 +11,21 @@ import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
 
+enum class ControlMode { EYES, HEAD }
+
 data class EyeSettings(
     val sensitivity: Float = 1.05f,
     val smoothing: Float = .54f,
     val dwellMs: Int = 850,
     val cursorDp: Int = 34,
-    val dwell: Boolean = true,
+    val dwell: Boolean = false,
     val snap: Boolean = true,
     val autoCalibrate: Boolean = true,
     val haptics: Boolean = true,
     val edgeScroll: Boolean = false,
-    val headSwipes: Boolean = false,
+    val mode: ControlMode = ControlMode.EYES,
+    val headHorizontalSwipes: Boolean = true,
+    val headVerticalSwipes: Boolean = false,
     val headSwipeDegrees: Int = 12,
     val tiktok: Boolean = false,
     val topZone: Float = .21f,
@@ -54,6 +58,7 @@ object EyeRuntime {
     val readings = MutableStateFlow(Reading(Signal.WAITING))
     var accentColor: Int = Color.rgb(115, 173, 255)
     var requestCalibration: (() -> Unit)? = null
+    var recenterHead: (() -> Unit)? = null
     var cancelCalibration: (() -> Unit)? = null
     var emergencyStop: (() -> Unit)? = null
 
@@ -68,18 +73,25 @@ object EyeRuntime {
         val headAngle = if (!p.getBoolean("quickHeadSwipes", false) && savedHeadAngle == 18) {
             defaults.headSwipeDegrees
         } else savedHeadAngle.coerceIn(10, 30)
-        p.edit().putBoolean("quickHeadSwipes", true).putInt("headSwipeDegrees", headAngle).apply()
+        val mode = ControlMode.entries.firstOrNull { it.name == p.getString("controlMode", null) }
+            ?: if (p.getBoolean("headSwipes", false)) ControlMode.HEAD else ControlMode.EYES
+        val dwell = p.getBoolean("doubleBlinkTapDefault", false) && p.getBoolean("dwell", defaults.dwell)
+        p.edit().putBoolean("quickHeadSwipes", true).putInt("headSwipeDegrees", headAngle)
+            .putString("controlMode", mode.name).putBoolean("doubleBlinkTapDefault", true).putBoolean("dwell", dwell)
+            .apply()
         settings.value = EyeSettings(
             sensitivity = p.getFloat("sensitivity", defaults.sensitivity),
             smoothing = p.getFloat("smoothing", defaults.smoothing),
             dwellMs = p.getInt("dwellMs", defaults.dwellMs),
             cursorDp = p.getInt("cursorDp", defaults.cursorDp),
-            dwell = p.getBoolean("dwell", defaults.dwell),
+            dwell = dwell,
             snap = p.getBoolean("snap", defaults.snap),
             autoCalibrate = p.getBoolean("autoCalibrate", defaults.autoCalibrate),
             haptics = p.getBoolean("haptics", defaults.haptics),
             edgeScroll = p.getBoolean("edgeScroll", defaults.edgeScroll),
-            headSwipes = p.getBoolean("headSwipes", defaults.headSwipes),
+            mode = mode,
+            headHorizontalSwipes = p.getBoolean("headHorizontalSwipes", defaults.headHorizontalSwipes),
+            headVerticalSwipes = p.getBoolean("headVerticalSwipes", defaults.headVerticalSwipes),
             headSwipeDegrees = headAngle,
             tiktok = p.getBoolean("tiktok", defaults.tiktok),
             topZone = p.getFloat("topZone", defaults.topZone),
@@ -98,7 +110,9 @@ object EyeRuntime {
             .putInt("dwellMs", s.dwellMs).putInt("cursorDp", s.cursorDp).putBoolean("dwell", s.dwell)
             .putBoolean("snap", s.snap).putBoolean("autoCalibrate", s.autoCalibrate)
             .putBoolean("haptics", s.haptics).putBoolean("edgeScroll", s.edgeScroll)
-            .putBoolean("headSwipes", s.headSwipes).putInt("headSwipeDegrees", s.headSwipeDegrees)
+            .putString("controlMode", s.mode.name).putInt("headSwipeDegrees", s.headSwipeDegrees)
+            .putBoolean("headHorizontalSwipes", s.headHorizontalSwipes)
+            .putBoolean("headVerticalSwipes", s.headVerticalSwipes)
             .putBoolean("tiktok", s.tiktok).putFloat("topZone", s.topZone)
             .putFloat("bottomZone", s.bottomZone).putInt("videoDwellMs", s.videoDwellMs)
             .putInt("fps", s.fps).putInt("theme", s.theme).putBoolean("dynamic", s.dynamic)

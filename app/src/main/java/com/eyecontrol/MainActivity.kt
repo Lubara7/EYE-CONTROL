@@ -61,10 +61,14 @@ class MainActivity : ComponentActivity() {
                 onCalibration = {
                     if (EyeRuntime.status.value.calibration == CalibrationStatus.RUNNING) {
                         EyeRuntime.cancelCalibration?.invoke()
-                    } else if (EyeRuntime.status.value.camera == CameraPhase.ACTIVE) {
-                        EyeRuntime.requestCalibration?.invoke()
-                    } else prepare(true)
+                    } else {
+                        EyeRuntime.edit { it.copy(mode = ControlMode.EYES) }
+                        if (EyeRuntime.status.value.camera == CameraPhase.ACTIVE) {
+                            EyeRuntime.requestCalibration?.invoke()
+                        } else prepare(true)
+                    }
                 },
+                onRecenter = { EyeRuntime.recenterHead?.invoke() },
                 onAccessibility = { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                 onAppSettings = { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())) },
                 onBattery = { open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
