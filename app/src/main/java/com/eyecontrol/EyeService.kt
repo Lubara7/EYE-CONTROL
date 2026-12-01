@@ -311,9 +311,12 @@ class EyeService : AccessibilityService() {
             if (click) {
                 val selected = blinkFocus
                 clearBlink()
-                dwell.clear()
-                if (selected != null) clickFocus(selected, view, screen, now)
-                return
+                if (selected != null) {
+                    dwell.clear()
+                    headSwipe.interrupt()
+                    clickFocus(selected, view, screen, now)
+                    return
+                }
             }
             if (!doubleBlink.pending) blinkFocus = null
         } else {
@@ -323,8 +326,7 @@ class EyeService : AccessibilityService() {
         if (head == null) {
             headSwipe.interrupt()
         } else {
-            val direction = headSwipe.update(head,
-                allowSwipe = settings.headFlicks && !doubleBlink.pending && canSwipeWithHead(view))
+            val direction = headSwipe.update(head, allowSwipe = settings.headFlicks && canSwipeWithHead(view))
             if (direction != null && handleHeadSwipe(direction, view, screen, now)) return
         }
 
