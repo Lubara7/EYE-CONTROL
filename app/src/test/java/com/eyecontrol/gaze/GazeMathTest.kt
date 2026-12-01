@@ -52,7 +52,7 @@ class GazeMathTest {
             if (t !in 750L..1_050L) calibration.sample(sample(center, t))
         }
         assertEquals(0, calibration.index)
-        for (t in 1_400L..1_850L step 50L) calibration.sample(sample(center, t))
+        for (t in 1_400L..1_950L step 50L) calibration.sample(sample(center, t))
         assertEquals(1, calibration.index)
         assertEquals(0f, calibration.progress, 0f)
         assertTrue(calibration.expired(95_001))
@@ -64,9 +64,12 @@ class GazeMathTest {
         val center = Point(.5f, .5f)
         assertEquals(center, filter.update(center, 1_000, .65f))
         assertEquals(center, filter.update(Point(.506f, .505f), 1_040, .65f))
-        assertTrue(filter.update(Point(.87f, .51f), 1_080, .65f).x > .77f)
+        assertEquals(center, filter.update(Point(.87f, .51f), 1_080, .65f))
+        assertEquals(center, filter.update(Point(.517f, .48f), 1_120, .65f))
+        assertEquals(center, filter.update(Point(.87f, .51f), 1_160, .65f))
+        assertTrue(filter.update(Point(.87f, .51f), 1_200, .65f).x > .77f)
         filter.reset()
-        assertEquals(center, filter.update(center, 1_120, .65f))
+        assertEquals(center, filter.update(center, 1_240, .65f))
     }
 
     @Test
@@ -93,23 +96,95 @@ class GazeMathTest {
     }
 
     @Test
-    fun tiktokRequiresCenterAndCooldownBeforeNextSwipe() {
+    fun tiktokSwipesWithoutControlLabelsAndSuppressesTapsInBlockedWindows() {
+        val app = "com.zhiliaoapp.musically"
+        assertEquals(TikTokControls.Mode.SWIPES, TikTokControls.mode(app, true, true, false))
+        assertEquals(TikTokControls.Mode.MENU_ONLY, TikTokControls.mode(app, true, true, true))
+        assertEquals(TikTokControls.Mode.MENU_ONLY, TikTokControls.mode(app, true, false, false))
+        assertEquals(TikTokControls.Mode.REGULAR, TikTokControls.mode(app, false, true, false))
+        assertEquals(TikTokControls.Mode.REGULAR, TikTokControls.mode("another.app", true, true, false))
+        assertTrue(TikTokControls.isPanel("Комментарии", ""))
+        assertTrue(TikTokControls.isPanel("", "com.zhiliaoapp.musically:id/comment_panel"))
+        assertFalse(TikTokControls.isPanel("46 comments", ""))
+
+        val (nextStart, nextEnd) = TikTokControls.stroke(Command.NEWS_NEXT)
+        val (previousStart, previousEnd) = TikTokControls.stroke(Command.NEWS_PREVIOUS)
+        assertTrue(nextStart.y > nextEnd.y)
+        assertEquals(nextStart.x, nextEnd.x, 0f)
+        assertTrue(previousStart.y < previousEnd.y)
+        assertEquals(previousStart.x, previousEnd.x, 0f)
+    }
+
+    @Test
+    fun tiktokRequiresCenterAndCooldownAndToleratesZoneJitter() {
         val zone = TikTokControls()
-        val settings = EyeSettings()
-        val upper = Point(.5f, .08f)
-        val lower = Point(.5f, .93f)
+        val settings = EyeSettings(videoDwellMs = 650)
+        val upper = Point(.5f, .15f)
+        val lower = Point(.5f, .90f)
         val center = Point(.5f, .50f)
-        assertNull(zone.zone(upper, settings, 0))
-        assertNull(zone.zone(center, settings, 50))
-        assertEquals(Command.NEWS_PREVIOUS, zone.zone(upper, settings, 100))
-        zone.consume(100)
-        assertNull(zone.zone(lower, settings, 1_650))
-        assertNull(zone.zone(center, settings, 1_700))
-        assertEquals(Command.NEWS_NEXT, zone.zone(lower, settings, 1_750))
-        zone.consume(1_750)
-        assertNull(zone.zone(center, settings, 1_800))
-        assertNull(zone.zone(upper, settings, 2_900))
-        assertFalse(zone.inZone(Point(.95f, .95f), settings))
+        assertNull(zone.select(upper, settings, 0))
+        assertNull(zone.select(center, settings, 50))
+        assertNull(zone.select(center, settings, 250))
+        assertEquals(Command.NEWS_PREVIOUS, zone.select(upper, settings, 300)?.command)
+        assertFalse(zone.select(Point(.55f, .23f), settings, 550)!!.ready)
+        assertFalse(zone.select(upper, settings, 800)!!.ready)
+        assertTrue(zone.select(upper, settings, 950)!!.ready)
+        zone.consume(950)
+
+        assertNull(zone.select(lower, settings, 2_400))
+        assertNull(zone.select(center, settings, 2_500))
+        assertNull(zone.select(center, settings, 2_700))
+        assertEquals(Command.NEWS_NEXT, zone.select(lower, settings, 2_800)?.command)
+        zone.interrupt()
+        assertEquals(0f, zone.select(lower, settings, 3_450)!!.progress, 0f)
+    }
+
+    @Test
+    fun calibratedLookDownReachesNextVideoThroughCursorFiltering() {
+        val profile = GazeProfile.train(Calibration(0).points.map { point ->
+            point to List(12) { sample(point) }
+        })!!
+        val filter = GazeFilter()
+        val video = TikTokControls()
+        val settings = EyeSettings()
+        var ready: TikTokControls.Selection? = null
+
+        for (time in 0L..2_400L step 50L) {
+            val target = if (time < 450) Point(.50f, .50f) else Point(.50f, .86f)
+            val jitter = if (time % 100 == 0L) .008f else -.008f
+            val gaze = profile.locate(sample(Point(target.x + jitter, target.y + jitter), time))
+            val selection = video.select(filter.update(gaze, time, settings.smoothing), settings, time)
+            if (selection?.ready == true) {
+                ready = selection
+                break
+            }
+        }
+
+        assertEquals(Command.NEWS_NEXT, ready?.command)
+    }
+
+    @Test
+    fun calibrationRestartsAWindowWhenTheFixationMoves() {
+        val calibration = Calibration(0)
+        val center = calibration.points.first()
+        for (t in 650L..1_050L step 50L) calibration.sample(sample(center, t))
+        assertTrue(calibration.progress > .4f)
+        val shifted = Point(.70f, .68f)
+        for (t in 1_100L..1_600L step 50L) calibration.sample(sample(shifted, t))
+        assertEquals(0, calibration.index)
+        for (t in 1_650L..2_050L step 50L) calibration.sample(sample(shifted, t))
+        assertEquals(1, calibration.index)
+    }
+
+    @Test
+    fun calibrationRejectsAPoorFitOnHeldOutReadings() {
+        val targets = Calibration(0).points
+        val groups = targets.map { target ->
+            target to List(12) { i ->
+                if (i % 4 == 3) sample(Point(1f - target.x, 1f - target.y)) else sample(target)
+            }
+        }
+        assertNull(GazeProfile.train(groups))
     }
 
     @Test

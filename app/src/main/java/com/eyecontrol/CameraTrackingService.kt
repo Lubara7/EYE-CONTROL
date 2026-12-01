@@ -180,7 +180,7 @@ class CameraTrackingService : LifecycleService() {
             val start = SystemClock.elapsedRealtime()
             val requestedFps = EyeRuntime.settings.value.fps
             val fpsCeiling = when {
-                EyeRuntime.status.value.paused -> 4
+                EyeRuntime.status.value.let { it.paused && it.calibration != CalibrationStatus.RUNNING } -> 4
                 Build.VERSION.SDK_INT >= 29 &&
                     power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE -> 10
                 power.isPowerSaveMode -> 12

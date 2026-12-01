@@ -22,8 +22,8 @@ data class EyeSettings(
     val haptics: Boolean = true,
     val edgeScroll: Boolean = false,
     val tiktok: Boolean = false,
-    val topZone: Float = .15f,
-    val bottomZone: Float = .16f,
+    val topZone: Float = .21f,
+    val bottomZone: Float = .21f,
     val videoDwellMs: Int = 950,
     val fps: Int = 20,
     val theme: Int = 0,
@@ -96,7 +96,7 @@ object EyeRuntime {
     }
 
     fun loadProfile(display: String): GazeProfile? = runCatching {
-        val json = JSONObject(preferences.getString("calibration-v1-$display", null) ?: return null)
+        val json = JSONObject(preferences.getString("calibration-v2-$display", null) ?: return null)
         fun doubles(key: String) = json.getJSONArray(key).let { values ->
             List(values.length()) { values.getDouble(it) }
         }
@@ -112,7 +112,7 @@ object EyeRuntime {
     fun saveProfile(display: String, profile: GazeProfile) {
         val json = JSONObject().put("x", JSONArray(profile.horizontal))
             .put("y", JSONArray(profile.vertical)).put("pose", JSONArray(profile.neutralPose))
-        preferences.edit().putString("calibration-v1-$display", json.toString()).apply()
+        preferences.edit().putString("calibration-v2-$display", json.toString()).apply()
     }
 
     fun pause(pause: Boolean) {

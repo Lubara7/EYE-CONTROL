@@ -22,20 +22,28 @@ class Calibration(private val startedAt: Long) {
     fun expired(now: Long) = now - startedAt > 95_000
     fun fit() = GazeProfile.train(groups)
 
+    fun interrupt() {
+        samples.clear()
+        progress = 0f
+    }
+
     fun sample(sample: GazeSample) {
         if (complete || sample.at < targetAt + 650) return
         val last = samples.lastOrNull()
         if (last != null && sample.at - last.at > 330) samples.clear()
-        if (samples.size > 2) {
-            val first = samples.first()
-            if (abs(first.eyeX - sample.eyeX) > .12f || abs(first.eyeY - sample.eyeY) > .09f) {
+        samples.add(sample)
+        if (samples.size >= 6) {
+            val start = irisMedian(samples.take(3))
+            val tail = samples.takeLast(3)
+            val end = irisMedian(tail)
+            if (abs(start.x - end.x) > .032f || abs(start.y - end.y) > .024f) {
                 samples.clear()
+                samples.addAll(tail)
             }
         }
-        samples.add(sample)
         val elapsed = sample.at - samples.first().at
-        progress = (elapsed / 650f).coerceIn(0f, 1f)
-        if (elapsed < 650 || samples.size < 6) return
+        progress = (elapsed / 800f).coerceIn(0f, 1f)
+        if (elapsed < 800 || samples.size < 6) return
         groups.add(points[index] to samples.toList())
         samples.clear()
         progress = 0f

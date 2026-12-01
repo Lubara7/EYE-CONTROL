@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.eyecontrol.ActionFeedback
+import com.eyecontrol.BuildConfig
 import com.eyecontrol.CalibrationStatus
 import com.eyecontrol.CameraPhase
 import com.eyecontrol.CameraTrackingService
@@ -371,7 +372,7 @@ fun EyeControl(
                             }
                             Page.ABOUT -> {
                                 GlassCard {
-                                    Metric(R.string.version, "1.0")
+                                    Metric(R.string.version, BuildConfig.VERSION_NAME)
                                     Divider()
                                     Metric(R.string.android, Build.VERSION.RELEASE + " / API " + Build.VERSION.SDK_INT)
                                     Divider()

@@ -80,7 +80,13 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
         }
 
     private val paused get() = EyeRuntime.status.value.paused
-    private val feed get() = EyeRuntime.status.value.tiktokFeed
+    var videoActions: List<Command> = emptyList()
+        set(value) {
+            if (field != value) {
+                field = value
+                postInvalidateOnAnimation()
+            }
+        }
 
     fun render(point: Point?, fill: Float = 0f, target: Rect? = null, command: Command? = null, fps: Int = 0) {
         if (point != cursor) {
@@ -126,7 +132,7 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
             else -> buildList {
                 addAll(listOf(Command.BACK, Command.HOME, Command.RECENTS, Command.UP,
                     Command.DOWN, Command.LEFT, Command.RIGHT))
-                if (feed) addAll(listOf(Command.TIKTOK_PLAY, Command.TIKTOK_LIKE, Command.TIKTOK_COMMENTS))
+                addAll(videoActions)
                 addAll(listOf(Command.PAUSE, Command.CALIBRATE, Command.STOP, Command.CLOSE))
             }
         }
@@ -198,14 +204,30 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
         paint.strokeWidth = 2 * dp
         canvas.drawCircle(position.x, position.y, radius - dp, paint)
         paint.style = Paint.Style.FILL
+        val videoArrow = when (focusedCommand) {
+            Command.NEWS_NEXT -> "↑"
+            Command.NEWS_PREVIOUS -> "↓"
+            else -> null
+        }
         if (progress > 0f) {
             val fill = drawRect.apply {
                 set(position.x - radius, position.y - radius, position.x + radius, position.y + radius)
             }
             paint.color = (accent and 0x00FFFFFF) or 0xD0000000.toInt()
-            canvas.drawArc(fill, -90f, 360f * progress, true, paint)
+            if (videoArrow != null) {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 3 * dp
+                canvas.drawArc(fill, -90f, 360f * progress, false, paint)
+                paint.style = Paint.Style.FILL
+            } else {
+                canvas.drawArc(fill, -90f, 360f * progress, true, paint)
+            }
         }
-        circle(canvas, position.x, position.y, 2.4f * dp, Color.WHITE)
+        if (videoArrow != null) {
+            text(canvas, videoArrow, position.x, position.y, radius * 1.25f, radius * 1.6f)
+        } else {
+            circle(canvas, position.x, position.y, 2.4f * dp, Color.WHITE)
+        }
     }
 
     private fun cancelBounds(): RectF {

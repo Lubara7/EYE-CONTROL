@@ -3,6 +3,8 @@ package com.eyecontrol.gaze
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sqrt
 
 data class Point(val x: Float, val y: Float) {
@@ -132,18 +134,15 @@ class GazeProfile(
 
         fun train(groups: List<Pair<Point, List<GazeSample>>>): GazeProfile? {
             if (groups.size < 9 || groups.any { it.second.isEmpty() }) return null
-            val centers = groups.map { (_, samples) ->
-                val x = samples.map { it.eyeX }.sorted()
-                val y = samples.map { it.eyeY }.sorted()
-                Point(x[x.size / 2], y[y.size / 2])
-            }
+            val centers = groups.map { (_, samples) -> irisMedian(samples) }
             if (centers.maxOf { it.x } - centers.minOf { it.x } < .034f ||
                 centers.maxOf { it.y } - centers.minOf { it.y } < .018f
             ) return null
             val matrix = Array(FEATURE_COUNT) { DoubleArray(FEATURE_COUNT + 2) }
             groups.forEachIndexed { index, (target, samples) ->
-                val nearest = samples.sortedBy { Point(it.eyeX, it.eyeY).distance(centers[index]) }
-                    .take((samples.size * 3 / 4).coerceAtLeast(1))
+                val training = if (samples.size >= 8) samples.filterIndexed { i, _ -> i % 4 != 3 } else samples
+                val nearest = training.sortedBy { Point(it.eyeX, it.eyeY).distance(centers[index]) }
+                    .take((training.size * 4 / 5).coerceAtLeast(1))
                 val weight = 1.0 / nearest.size
                 for (sample in nearest) {
                     val f = sample.features()
@@ -154,7 +153,7 @@ class GazeProfile(
                     }
                 }
             }
-            val penalty = listOf(.00001, .008, .008, .12, .15, .15, .18, .18, .16, .12, .13)
+            val penalty = listOf(.00001, .008, .008, .35, .50, .50, .55, .55, .45, .40, .40)
             for (p in matrix.indices) matrix[p][p] += penalty[p]
             for (p in matrix.indices) {
                 val pivot = (p..matrix.lastIndex).maxBy { abs(matrix[it][p]) }
@@ -181,38 +180,63 @@ class GazeProfile(
                     values[values.size / 2]
                 },
             )
-            val residuals = groups.map { (target, samples) ->
-                samples.map { target.distance(profile.locate(it)) }.sorted()[samples.size / 2]
+            val errors = groups.map { (target, samples) ->
+                val validation = if (samples.size >= 8) samples.filterIndexed { i, _ -> i % 4 == 3 } else samples
+                validation.map { target.distance(profile.locate(it)) }.sorted()
             }
-            val rms = sqrt(residuals.map { it * it }.average())
-            return profile.takeIf { rms < .20 && residuals.max() < .36f }
+            val typical = errors.map { it[(it.size - 1) / 2] }
+            val rms = sqrt(typical.map { it * it }.average())
+            val noisyTargets = errors.count { it[(it.size * 4 / 5).coerceAtMost(it.lastIndex)] > .20f }
+            return profile.takeIf { rms < .12 && typical.max() < .23f && noisyTargets <= 2 }
         }
     }
 }
 
+internal fun irisMedian(samples: List<GazeSample>): Point = Point(
+    median(samples.map { it.eyeX }), median(samples.map { it.eyeY }),
+)
+
+private fun median(values: List<Float>): Float = values.sorted()[values.size / 2]
+
+private fun medianOfThree(a: Float, b: Float, c: Float): Float = max(min(a, b), min(max(a, b), c))
+
 class GazeFilter {
     private var position: Point? = null
     private var previousAt = 0L
+    private var older: Point? = null
+    private var latest: Point? = null
 
     fun reset() {
         position = null
         previousAt = 0
+        older = null
+        latest = null
     }
 
     fun update(input: Point, at: Long, smoothing: Float): Point {
         val prior = position
-        val dt = (at - previousAt).coerceIn(12, 150)
-        val distance = prior?.distance(input) ?: 0f
-        val tau = (22f + 260f * smoothing) / (1f + 25f * distance)
-        val alpha = 1f - exp(-dt / tau)
-        return when {
-            prior == null || at - previousAt > 400 -> input
-            distance < .006f + .012f * smoothing -> prior
-            else -> prior.lerp(input, alpha)
-        }.also {
-            position = it
-            previousAt = at
+        val elapsed = at - previousAt
+        previousAt = at
+        if (prior == null || elapsed > 400) {
+            older = input
+            latest = input
+            position = input
+            return input
         }
+        val a = older ?: input
+        val b = latest ?: input
+        older = b
+        latest = input
+        val measured = Point(medianOfThree(a.x, b.x, input.x), medianOfThree(a.y, b.y, input.y))
+        val distance = prior.distance(measured)
+        // Alternating outliers can dominate a three-frame median. Confirm large shifts in adjacent frames.
+        if (distance > .09f && (prior.distance(b) < .055f || b.distance(input) > .085f)) return prior
+        val deadZone = .012f + .026f * smoothing
+        if (distance <= deadZone) return prior
+        val tau = (42f + 275f * smoothing) / (1f + 18f * distance)
+        val alpha = 1f - exp(-elapsed.coerceIn(12, 150) / tau)
+        val gain = ((distance - deadZone) / deadZone).coerceAtMost(1f)
+        return prior.lerp(measured, alpha * gain).also { position = it }
     }
 }
 

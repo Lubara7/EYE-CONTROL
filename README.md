@@ -10,7 +10,7 @@ The floating button opens the action menu with Dwell Control. Stop tracking from
 
 On Android versions that restrict Accessibility for sideloaded apps, open EyeControl’s Android app info and check the system menu for **Allow restricted settings**. Availability depends on how the app was installed and the device’s policies. [Android restricted settings help](https://support.google.com/android/answer/12623953) On ColorOS or OxygenOS, use **Power** in EyeControl to reach the application battery settings if the system interrupts a session. The camera stops when the screen turns off.
 
-Enable **TikTok mode** in EyeControl. When diagnostics displays a detected feed, dwell near the top or bottom center for the previous or next video. Look back to the middle after each swipe. The floating menu exposes playback, likes and comments. Identification depends on the accessibility controls exposed by the installed version of TikTok. You can also use regular dwell taps to select visible controls.
+Enable **TikTok mode** in EyeControl and open the portrait video feed. Look at the center, then hold your gaze near the bottom for the next video (swipe up) or near the top for the previous one (swipe down). Return to the center between swipes. The cursor shows the swipe direction while timing the hold. The floating menu offers explicit taps for recognizable playback, like and comment controls. Automatic background taps are disabled while TikTok mode is active in TikTok. Typing and recognized sheets suspend gaze-zone swipes.
 
 ## Build and verification
 

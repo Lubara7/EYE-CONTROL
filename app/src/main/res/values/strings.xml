@@ -54,7 +54,7 @@
     <string name="tile_details">Open EyeControl or stop tracking from the notification shade.</string>
     <string name="tile_manual">Edit Quick Settings to add the EyeControl tile.</string>
     <string name="pause_details">Temporarily stop taps and swipes. The floating menu stays available.</string>
-    <string name="calibration_instructions">Hold the phone steady at a comfortable distance, at eye level. With both eyes, follow each moving dot. Keep your head relaxed and use even lighting.</string>
+    <string name="calibration_instructions">Hold the phone steady at eye level. When the dot stops, look at it with both eyes until the ring fills. Use even lighting.</string>
     <string name="start_calibration">Start calibration</string>
     <string name="calibration_needed">Calibration needed</string>
     <string name="calibrating">Calibrating</string>
@@ -66,8 +66,8 @@
     <string name="follow_dot">Follow the dot with your eyes</string>
     <string name="calibration_count">Point %1$d of %2$d</string>
     <string name="video_mode">Video feed gestures</string>
-    <string name="video_mode_details">Enable gaze zones when EyeControl recognizes the TikTok feed.</string>
-    <string name="video_instructions">Look at the upper zone for the previous video and at the lower zone for the next. Return to the center between swipes. Use the floating menu for likes, comments and playback when TikTok exposes its controls.</string>
+    <string name="video_mode_details">In full-screen TikTok, holding your gaze in a zone triggers a swipe. Use the floating menu or touch for taps.</string>
+    <string name="video_instructions">In the TikTok feed, look at the center, then hold your gaze near the bottom for the next video (swipe up) or near the top for the previous one (swipe down). Return to the center between swipes. Likes, comments and playback appear in the menu when their controls are recognized.</string>
     <string name="top_zone">Upper zone height</string>
     <string name="bottom_zone">Lower zone height</string>
     <string name="video_hold">Zone dwell time</string>
@@ -107,7 +107,7 @@
     <string name="signal_angle">Face the phone directly</string>
     <string name="latency">Frame processing time</string>
     <string name="brightness">Image brightness</string>
-    <string name="tiktok_feed">TikTok feed</string>
+    <string name="tiktok_feed">TikTok swipes</string>
     <string name="waiting">Waiting</string>
     <string name="detected">Detected</string>
     <string name="error">Error</string>
