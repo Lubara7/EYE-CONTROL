@@ -1,0 +1,12 @@
+<resources>
+    <style name="Theme.EyeControl" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">@color/icon_background</item>
+    </style>
+    <style name="Theme.EyeControl.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/icon_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_eye</item>
+        <item name="postSplashScreenTheme">@style/Theme.EyeControl</item>
+    </style>
+    <color name="icon_background">#101D39</color>
+</resources>

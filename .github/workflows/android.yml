@@ -1,31 +1,88 @@
 name: Android APK
+
 on:
+  pull_request:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Build, sign and publish the version declared in app/build.gradle
+        type: boolean
+        default: false
+
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: android-actions/setup-android@v3
-      - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
-      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
-      - run: gradle :app:assembleDebug
+          cmdline-tools-version: '16111833'
+          packages: 'platforms;android-37.1 build-tools;36.0.0 platform-tools'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: EyeControl-APK
+          name: EyeControl-debug
           path: app/build/outputs/apk/debug/app-debug.apk
-      - uses: softprops/action-gh-release@v2
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
-          tag_name: build-${{ github.run_number }}
-          prerelease: true
-          files: app/build/outputs/apk/debug/app-debug.apk
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '16111833'
+          packages: 'platforms;android-37.1 build-tools;36.0.0 platform-tools'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Assemble and verify release signature
+        env:
+          KEYSTORE_B64: ${{ secrets.EYECONTROL_KEYSTORE_B64 }}
+          EYECONTROL_STORE_PASSWORD: ${{ secrets.EYECONTROL_STORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_B64" && test -n "$EYECONTROL_STORE_PASSWORD" ||
+            { echo 'EyeControl release signing credentials are missing' >&2; exit 1; }
+          umask 077
+          export EYECONTROL_KEYSTORE
+          EYECONTROL_KEYSTORE="$(mktemp "$RUNNER_TEMP/eyecontrol.XXXXXX.p12")"
+          trap 'rm -f "$EYECONTROL_KEYSTORE"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$EYECONTROL_KEYSTORE"
+          ./gradlew --no-daemon :app:assembleRelease
+          apk=app/build/outputs/apk/release/app-release.apk
+          signer="$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk")"
+          grep -F 'Signer #1 certificate SHA-256 digest: 39582d9e0ac439504af64e34536fdaa20dd62068edc318f40ab432c154d9686f' <<< "$signer"
+          version="$(jq -er '.elements[0].versionName' app/build/outputs/apk/release/output-metadata.json)"
+          cp "$apk" "EyeControl-v$version.apk"
+          sha256sum "EyeControl-v$version.apk" > "EyeControl-v$version.apk.sha256"
+          echo "EYECONTROL_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Create GitHub Release and verify assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk="EyeControl-v$EYECONTROL_VERSION.apk"
+          gh release create "v$EYECONTROL_VERSION" "$apk" "$apk.sha256" \
+            --target "$GITHUB_SHA" --title "EyeControl v$EYECONTROL_VERSION" --notes-file RELEASE_NOTES.md
+          gh release view "v$EYECONTROL_VERSION" --json assets --jq '.assets[].name' | grep -Fx "$apk"
