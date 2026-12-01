@@ -18,6 +18,7 @@ import android.service.quicksettings.TileService
 import android.content.ComponentName
 import android.util.Log
 import android.util.Size
+import android.view.Surface
 import android.view.WindowManager
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.CameraState
@@ -56,7 +57,7 @@ class CameraTrackingService : LifecycleService() {
     private var fpsStart = 0L
     private var frameCount = 0
     private var measuredFps = 0
-    @Volatile private var currentRotation = -1
+    @Volatile private var currentRotation = Surface.ROTATION_0
     @Volatile private var running = false
     @Volatile private var cameraAvailable = false
     private var screenReceiverRegistered = false
@@ -135,14 +136,15 @@ class CameraTrackingService : LifecycleService() {
             try {
                 val cameraProvider = ready.get()
                 provider = cameraProvider
-                currentRotation = rotation()
+                val displayRotation = rotation()
+                currentRotation = displayRotation
                 val stream = ImageAnalysis.Builder()
                     .setResolutionSelector(
                         ResolutionSelector.Builder().setResolutionStrategy(
                             ResolutionStrategy(Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)
                         ).build()
                     )
-                    .setTargetRotation(currentRotation)
+                    .setTargetRotation(displayRotation)
                     .setOutputImageRotationEnabled(true)
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)

@@ -1,5 +1,6 @@
 package com.eyecontrol.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -48,8 +49,10 @@ data class CalibrationDrawing(
     val signal: Signal,
 )
 
+@SuppressLint("ViewConstructor") // Created by the Accessibility service with its cancel action.
 class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val drawRect = RectF()
     private val dp = resources.displayMetrics.density
     private var cursor: Point? = null
     private var progress = 0f
@@ -151,12 +154,15 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
         }
         val buttons = buttons()
         if (menuOpen && buttons.isNotEmpty()) {
-            val panel = RectF(buttons.first().second)
+            val panel = drawRect.apply { set(buttons.first().second) }
             buttons.forEach { panel.union(it.second) }
             rounded(canvas, panel, 24 * dp, 0xED15223B.toInt())
         }
         for ((command, rect) in buttons) {
-            val bulb = RectF(rect).apply { inset(3 * dp, 3 * dp) }
+            val bulb = drawRect.apply {
+                set(rect)
+                inset(3 * dp, 3 * dp)
+            }
             val focused = command == focusedCommand
             rounded(canvas, bulb, if (menuOpen) 20 * dp else 23 * dp,
                 if (focused) 0xEC426DB0.toInt() else 0xCE253B63.toInt())
@@ -171,7 +177,7 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
         }
 
         highlight?.let { bounds ->
-            val border = RectF(bounds)
+            val border = drawRect.apply { set(bounds) }
             rounded(canvas, border, 9 * dp, (accent and 0x00FFFFFF) or 0x29000000)
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 2 * dp
@@ -193,7 +199,9 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
         canvas.drawCircle(position.x, position.y, radius - dp, paint)
         paint.style = Paint.Style.FILL
         if (progress > 0f) {
-            val fill = RectF(position.x - radius, position.y - radius, position.x + radius, position.y + radius)
+            val fill = drawRect.apply {
+                set(position.x - radius, position.y - radius, position.x + radius, position.y + radius)
+            }
             paint.color = (accent and 0x00FFFFFF) or 0xD0000000.toInt()
             canvas.drawArc(fill, -90f, 360f * progress, true, paint)
         }

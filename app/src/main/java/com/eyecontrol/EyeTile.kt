@@ -1,5 +1,6 @@
 package com.eyecontrol
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
@@ -27,9 +28,15 @@ class EyeTile : TileService() {
         if (Build.VERSION.SDK_INT >= 34) {
             startActivityAndCollapse(PendingIntent.getActivity(this, 30, activity, PendingIntent.FLAG_IMMUTABLE))
         } else {
-            @Suppress("DEPRECATION")
-            startActivityAndCollapse(activity)
+            openLegacy(activity)
         }
+    }
+
+    @Suppress("DEPRECATION")
+    @SuppressLint("StartActivityAndCollapseDeprecated")
+    private fun openLegacy(activity: Intent) {
+        // Called only on Android 13 and earlier, where the PendingIntent overload is unavailable.
+        startActivityAndCollapse(activity)
     }
 
     private fun refresh() {

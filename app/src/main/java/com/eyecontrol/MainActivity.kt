@@ -6,7 +6,6 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -18,6 +17,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.update
@@ -65,11 +66,11 @@ class MainActivity : ComponentActivity() {
                     } else prepare(true)
                 },
                 onAccessibility = { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                onAppSettings = { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) },
+                onAppSettings = { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri())) },
                 onBattery = { open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
                 onAddTile = ::addTile,
                 onPause = { EyeRuntime.pause(!EyeRuntime.status.value.paused) },
-                onGithub = { open(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Lubara7/EYE-CONTROL"))) },
+                onGithub = { open(Intent(Intent.ACTION_VIEW, "https://github.com/Lubara7/EYE-CONTROL".toUri())) },
             )
         }
     }
@@ -107,7 +108,7 @@ class MainActivity : ComponentActivity() {
             ) != PackageManager.PERMISSION_GRANTED &&
             !getPreferences(MODE_PRIVATE).getBoolean("notificationsAsked", false)
         ) {
-            getPreferences(MODE_PRIVATE).edit().putBoolean("notificationsAsked", true).apply()
+            getPreferences(MODE_PRIVATE).edit { putBoolean("notificationsAsked", true) }
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else queueStart()
     }

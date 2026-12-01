@@ -151,7 +151,7 @@ class EyeService : AccessibilityService() {
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.LEFT
+            gravity = Gravity.TOP or Gravity.START
             if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
@@ -172,6 +172,8 @@ class EyeService : AccessibilityService() {
             if (view.isAttachedToWindow) manager.removeViewImmediate(view)
         }
         overlay = null
+        profileKey = ""
+        profile = null
         filter.reset()
         dwell.clear()
         tiktok.reset()
@@ -207,6 +209,9 @@ class EyeService : AccessibilityService() {
         filter.reset()
         dwell.clear()
         movedAt = 0L
+        if (result != CalibrationStatus.SAVED) {
+            restoreModeUntil = SystemClock.elapsedRealtime() + 15_000
+        }
         EyeRuntime.status.update { it.copy(calibration = result) }
     }
 
@@ -244,7 +249,6 @@ class EyeService : AccessibilityService() {
                 val fit = session.fit()
                 if (fit == null) {
                     endCalibration(CalibrationStatus.INVALID)
-                    restoreModeUntil = now + 15_000
                 } else {
                     profile = fit
                     EyeRuntime.saveProfile(profileKey, fit)
