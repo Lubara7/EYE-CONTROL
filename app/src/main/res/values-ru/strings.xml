@@ -81,6 +81,10 @@
     <string name="dwell_time">Время удержания</string>
     <string name="edge_scroll">Прокрутка у края</string>
     <string name="edge_scroll_details">Задержите взгляд у верхнего или нижнего края по центру для прокрутки.</string>
+    <string name="head_swipes">Свайпы поворотом головы</string>
+    <string name="head_swipes_details">Посмотрите прямо, затем ненадолго задержите поворот влево или вправо. Между свайпами возвращайте голову в центр.</string>
+    <string name="head_swipe_angle">Угол срабатывания</string>
+    <string name="degrees_value">%1$d°</string>
     <string name="haptics">Тактильная отдача</string>
     <string name="haptics_details">Виброотклик при выборе пунктов меню и управления приложением.</string>
     <string name="gesture_instructions">Посмотрите на плавающую кнопку, чтобы открыть меню. Удерживайте взгляд на действии для свайпа, возврата, главного экрана или недавних приложений. Остановить трекинг можно из уведомления, плитки или меню.</string>

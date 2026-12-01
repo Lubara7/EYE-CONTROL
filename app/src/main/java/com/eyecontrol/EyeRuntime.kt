@@ -21,6 +21,8 @@ data class EyeSettings(
     val autoCalibrate: Boolean = true,
     val haptics: Boolean = true,
     val edgeScroll: Boolean = false,
+    val headSwipes: Boolean = false,
+    val headSwipeDegrees: Int = 18,
     val tiktok: Boolean = false,
     val topZone: Float = .21f,
     val bottomZone: Float = .21f,
@@ -72,6 +74,8 @@ object EyeRuntime {
             autoCalibrate = p.getBoolean("autoCalibrate", defaults.autoCalibrate),
             haptics = p.getBoolean("haptics", defaults.haptics),
             edgeScroll = p.getBoolean("edgeScroll", defaults.edgeScroll),
+            headSwipes = p.getBoolean("headSwipes", defaults.headSwipes),
+            headSwipeDegrees = p.getInt("headSwipeDegrees", defaults.headSwipeDegrees),
             tiktok = p.getBoolean("tiktok", defaults.tiktok),
             topZone = p.getFloat("topZone", defaults.topZone),
             bottomZone = p.getFloat("bottomZone", defaults.bottomZone),
@@ -89,6 +93,7 @@ object EyeRuntime {
             .putInt("dwellMs", s.dwellMs).putInt("cursorDp", s.cursorDp).putBoolean("dwell", s.dwell)
             .putBoolean("snap", s.snap).putBoolean("autoCalibrate", s.autoCalibrate)
             .putBoolean("haptics", s.haptics).putBoolean("edgeScroll", s.edgeScroll)
+            .putBoolean("headSwipes", s.headSwipes).putInt("headSwipeDegrees", s.headSwipeDegrees)
             .putBoolean("tiktok", s.tiktok).putFloat("topZone", s.topZone)
             .putFloat("bottomZone", s.bottomZone).putInt("videoDwellMs", s.videoDwellMs)
             .putInt("fps", s.fps).putInt("theme", s.theme).putBoolean("dynamic", s.dynamic)

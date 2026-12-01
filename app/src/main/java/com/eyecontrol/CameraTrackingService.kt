@@ -31,6 +31,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
+import com.eyecontrol.gaze.HeadPose
 import com.eyecontrol.gaze.IrisTracker
 import com.eyecontrol.gaze.Landmark
 import com.eyecontrol.gaze.Reading
@@ -109,6 +110,7 @@ class CameraTrackingService : LifecycleService() {
                         .setBaseOptions(BaseOptions.builder().setModelAssetPath("face_landmarker.task").build())
                         .setRunningMode(RunningMode.VIDEO)
                         .setNumFaces(1)
+                        .setOutputFacialTransformationMatrixes(true)
                         .setMinFaceDetectionConfidence(.55f)
                         .setMinFacePresenceConfidence(.55f)
                         .setMinTrackingConfidence(.60f)
@@ -232,8 +234,8 @@ class CameraTrackingService : LifecycleService() {
             val model = detector ?: return
             val mpImage = ByteBufferImageBuilder(rgba, frame.width, frame.height, MPImage.IMAGE_FORMAT_RGBA)
                 .build()
-            val faces = mpImage.use { model.detectForVideo(it, start).faceLandmarks() }
-            val landmarks = faces.firstOrNull().orEmpty().map { Landmark(it.x(), it.y(), it.z()) }
+            val result = mpImage.use { model.detectForVideo(it, start) }
+            val landmarks = result.faceLandmarks().firstOrNull().orEmpty().map { Landmark(it.x(), it.y(), it.z()) }
             frameCount++
             if (fpsStart == 0L) fpsStart = start
             val fpsElapsed = start - fpsStart
@@ -243,8 +245,15 @@ class CameraTrackingService : LifecycleService() {
                 frameCount = 0
             }
             if (running && cameraAvailable) {
-                publish(IrisTracker.estimate(landmarks, frame.width.toFloat() / frame.height, light / 25, start)
-                    .copy(processingMs = SystemClock.elapsedRealtime() - start, fps = measuredFps))
+                val reading = IrisTracker.estimate(landmarks, frame.width.toFloat() / frame.height, light / 25, start)
+                val headPose = if (EyeRuntime.settings.value.headSwipes &&
+                    (reading.signal == Signal.GOOD || reading.signal == Signal.BLINK || reading.signal == Signal.ANGLE)
+                ) {
+                    result.facialTransformationMatrixes().orElse(emptyList()).firstOrNull()
+                        ?.let { HeadPose.fromFaceTransform(it, start) }
+                } else null
+                publish(reading.copy(processingMs = SystemClock.elapsedRealtime() - start,
+                    fps = measuredFps, headPose = headPose))
             }
         } catch (e: RuntimeException) {
             mainExecutorCompat.execute { if (running) fail(e) }

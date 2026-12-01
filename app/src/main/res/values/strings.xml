@@ -81,6 +81,10 @@
     <string name="dwell_time">Dwell time</string>
     <string name="edge_scroll">Edge scrolling</string>
     <string name="edge_scroll_details">Look near the top or bottom center and hold to scroll.</string>
+    <string name="head_swipes">Head-turn swipes</string>
+    <string name="head_swipes_details">Face the screen, then briefly hold a left or right turn. Return to center between swipes.</string>
+    <string name="head_swipe_angle">Trigger angle</string>
+    <string name="degrees_value">%1$d°</string>
     <string name="haptics">Haptic feedback</string>
     <string name="haptics_details">Feel a vibration when activating menu or app controls.</string>
     <string name="gesture_instructions">Look at the floating button to open the menu. Hold your gaze on an action to swipe, go back, open Home or show recent apps. You can stop tracking from the notification, tile or menu.</string>

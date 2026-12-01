@@ -311,6 +311,17 @@ fun EyeControl(
                                     Toggle(R.string.haptics, R.string.haptics_details, prefs.haptics,
                                         { editing { it.copy(haptics = !it.haptics) } })
                                 }
+                                GlassCard {
+                                    Toggle(R.string.head_swipes, R.string.head_swipes_details, prefs.headSwipes,
+                                        { editing { it.copy(headSwipes = !it.headSwipes) } })
+                                    if (prefs.headSwipes) {
+                                        Divider()
+                                        Tune(R.string.head_swipe_angle, stringResource(R.string.degrees_value, prefs.headSwipeDegrees),
+                                            prefs.headSwipeDegrees.toFloat(), 12f..30f, 17) { value ->
+                                            editing { it.copy(headSwipeDegrees = value.roundToInt()) }
+                                        }
+                                    }
+                                }
                                 GlassCard { Paragraph(R.string.gesture_instructions) }
                             }
                             Page.APPEARANCE -> GlassCard {

@@ -1,17 +1,15 @@
-# EyeControl 1.0.1
+# EyeControl 1.1.0
 
 ## Русский
 
-- Калибровка проверяет устойчивость взгляда на каждой точке и качество замеров, оставленных для проверки. Короткие выбросы сглаживаются, а курсор мягко притягивается к соседним элементам.
-- В режиме TikTok взгляд вниз запускает свайп вверх для следующего ролика. Взгляд вверх запускает свайп вниз для предыдущего. Режим работает при отсутствии подписей кнопок и отключает автоматические нажатия в TikTok.
-- Стрелка на курсоре показывает направление жеста. Чтобы перелистнуть снова, верните взгляд в центр. Лайки и комментарии остаются в плавающем меню при распознавании кнопок.
+Добавлены горизонтальные свайпы по повороту головы. Включите **Жесты → Свайпы поворотом головы**, откройте приложение с горизонтальной лентой или карточками и на мгновение посмотрите прямо. Поверните голову влево для свайпа влево или вправо для свайпа вправо, затем вернитесь в центр. Порог можно настроить от 12° до 30°.
 
-Установите обновление поверх 1.0 и повторите калибровку. Остальные настройки сохраняются. Эффект на физическом OnePlus 15R и в установленном TikTok требует проверки на устройстве.
+Поворот определяется по 3D-позе лица на устройстве. Во время поворота срабатывает только команда головы. Вертикальными свайпами в режиме TikTok по-прежнему управляет взгляд. Направление активного жеста показывает стрелка. Установка поверх 1.0.1 сохраняет калибровку и настройки.
+
+Распознавание проверено на синтетических последовательностях поз. Проверка фронтальной камеры на физическом OnePlus 15R остаётся открытой.
 
 ## English
 
-- Calibration checks fixation stability and evaluates held-out samples. The pointer rejects brief outliers and uses gentler snapping.
-- In TikTok mode, looking down triggers an upward swipe for the next video and looking up triggers a downward swipe for the previous video. Swipe zones work without labeled controls. Automatic taps are disabled in TikTok while this mode is on.
-- The cursor indicates the swipe direction. Return your gaze to the center between swipes. Explicit like and comment controls remain in the floating menu when recognized.
+Enable **Gestures → Head-turn swipes** to swipe left or right with a brief head turn. Face the screen first and return to center between swipes. The trigger angle is adjustable from 12° to 30°.
 
-Install over 1.0 and recalibrate. Other settings are retained. The physical OnePlus 15R and installed TikTok are outside the automated test coverage.
+Head turns use on-device 3D face pose and take priority over gaze actions while a turn is underway. TikTok vertical swipes remain gaze-controlled. Installing over 1.0.1 retains calibration and settings.

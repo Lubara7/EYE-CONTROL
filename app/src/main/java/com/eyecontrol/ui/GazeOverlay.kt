@@ -62,6 +62,7 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
     private var frameMs = 45f
     private var highlight: Rect? = null
     private var focusedCommand: Command? = null
+    private var swipeDirection: String? = null
     private var targetMovedAt = 0L
     private var priorTarget: Point? = null
     var calibration: CalibrationDrawing? = null
@@ -88,7 +89,10 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
             }
         }
 
-    fun render(point: Point?, fill: Float = 0f, target: Rect? = null, command: Command? = null, fps: Int = 0) {
+    fun render(
+        point: Point?, fill: Float = 0f, target: Rect? = null, command: Command? = null,
+        fps: Int = 0, swipeArrow: String? = null,
+    ) {
         if (point != cursor) {
             previous = drawn
             movedAt = SystemClock.elapsedRealtime()
@@ -97,6 +101,11 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
         progress = fill
         highlight = target
         focusedCommand = command
+        swipeDirection = swipeArrow ?: when (command) {
+            Command.NEWS_NEXT -> "↑"
+            Command.NEWS_PREVIOUS -> "↓"
+            else -> null
+        }
         frameMs = if (fps > 0) (1000f / fps).coerceIn(24f, 90f) else 55f
         postInvalidateOnAnimation()
     }
@@ -204,17 +213,13 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
         paint.strokeWidth = 2 * dp
         canvas.drawCircle(position.x, position.y, radius - dp, paint)
         paint.style = Paint.Style.FILL
-        val videoArrow = when (focusedCommand) {
-            Command.NEWS_NEXT -> "↑"
-            Command.NEWS_PREVIOUS -> "↓"
-            else -> null
-        }
+        val arrow = swipeDirection
         if (progress > 0f) {
             val fill = drawRect.apply {
                 set(position.x - radius, position.y - radius, position.x + radius, position.y + radius)
             }
             paint.color = (accent and 0x00FFFFFF) or 0xD0000000.toInt()
-            if (videoArrow != null) {
+            if (arrow != null) {
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 3 * dp
                 canvas.drawArc(fill, -90f, 360f * progress, false, paint)
@@ -223,8 +228,8 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
                 canvas.drawArc(fill, -90f, 360f * progress, true, paint)
             }
         }
-        if (videoArrow != null) {
-            text(canvas, videoArrow, position.x, position.y, radius * 1.25f, radius * 1.6f)
+        if (arrow != null) {
+            text(canvas, arrow, position.x, position.y, radius * 1.25f, radius * 1.6f)
         } else {
             circle(canvas, position.x, position.y, 2.4f * dp, Color.WHITE)
         }
