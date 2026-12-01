@@ -270,34 +270,37 @@ class DwellGate {
     private var anchor: Point? = null
     private var since = 0L
     private var last = 0L
-    private var fired = false
+    private var activatedAt: Point? = null
+    private var releaseRadius = 0f
 
     fun clear() {
-        key = null
-        anchor = null
-        fired = false
-        last = 0
+        interrupt()
+        activatedAt = null
     }
 
     fun interrupt() {
-        if (!fired) clear()
+        key = null
+        anchor = null
+        last = 0
     }
 
     fun update(target: Any, position: Point, time: Long, dwellMs: Int, radius: Float): Result {
+        activatedAt?.let {
+            if (it.distance(position) <= releaseRadius) return Result(0f, false)
+            activatedAt = null
+        }
         val oldAnchor = anchor
-        if (key != target || oldAnchor == null || (time - last > 350 && !fired) ||
-            oldAnchor.distance(position) > radius
-        ) {
+        if (key != target || oldAnchor == null || time - last > 350 || oldAnchor.distance(position) > radius) {
             key = target
             anchor = position
             since = time
-            fired = false
         }
         last = time
-        if (fired) return Result(0f, false)
         val progress = ((time - since).toFloat() / dwellMs).coerceIn(0f, 1f)
         if (progress < 1f) return Result(progress, false)
-        fired = true
+        activatedAt = position
+        releaseRadius = radius * 1.25f
+        interrupt()
         return Result(1f, true)
     }
 }

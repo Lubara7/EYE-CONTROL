@@ -133,6 +133,31 @@ class GazeMathTest {
     }
 
     @Test
+    fun changingScreensDoesNotRepeatATapUntilGazeMovesAway() {
+        val gate = DwellGate()
+        val center = Point(.50f, .50f)
+        for (t in 0L..400L step 100L) assertFalse(gate.update("open", center, t, 500, .04f).fire)
+        assertTrue(gate.update("open", center, 500, 500, .04f).fire)
+        gate.interrupt()
+        for (t in 600L..1600L step 100L) {
+            assertFalse(gate.update("new window", Point(.53f, .51f), t, 500, .04f).fire)
+        }
+        val next = Point(.60f, .50f)
+        for (t in 1700L..2100L step 100L) assertFalse(gate.update("new window", next, t, 500, .04f).fire)
+        assertTrue(gate.update("new window", next, 2200, 500, .04f).fire)
+    }
+
+    @Test
+    fun movingWithinOneLargeItemRestartsTheDwellTimer() {
+        val gate = DwellGate()
+        gate.update("same item", Point(.50f, .50f), 0, 600, .04f)
+        gate.update("same item", Point(.51f, .50f), 300, 600, .04f)
+        val moved = gate.update("same item", Point(.57f, .50f), 550, 600, .04f)
+        assertEquals(0f, moved.progress, 0f)
+        assertFalse(moved.fire)
+    }
+
+    @Test
     fun explicitTikTokSwipesUseTheFeedAndAreBlockedOverPanels() {
         val app = "com.zhiliaoapp.musically"
         assertEquals(TikTokControls.Mode.SWIPES, TikTokControls.mode(app, true, false))

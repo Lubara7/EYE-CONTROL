@@ -4,26 +4,28 @@ import android.app.Activity
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -35,11 +37,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,7 +62,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -87,6 +90,7 @@ private enum class Page(val title: Int) {
     HOME(R.string.app_name), OPTIONS(R.string.options), GUIDE(R.string.guide),
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun EyeControl(
     status: EyeStatus,
@@ -135,10 +139,12 @@ fun EyeControl(
     val session = CameraTrackingService.active(status.camera)
     val hasAim = online && (prefs.mode == ControlMode.HEAD || status.calibrated)
     BackHandler(enabled = page != Page.HOME && !calibrating) { pageName = Page.HOME.name }
-    MaterialTheme(colorScheme = colors) {
-        Surface(Modifier.fillMaxSize(), color = colors.background) {
-            AnimatedContent(page, transitionSpec = { fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) togetherWith fadeOut() },
-                label = "navigation") { visible ->
+    MaterialExpressiveTheme(colorScheme = colors, motionScheme = MotionScheme.expressive()) {
+        val motion = MaterialTheme.motionScheme
+        GlisseBackdrop(dark) {
+            AnimatedContent(page, transitionSpec = {
+                fadeIn(motion.defaultEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec())
+            }, label = "navigation") { visible ->
                 Box(
                     Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
                     contentAlignment = Alignment.TopCenter,
@@ -189,7 +195,17 @@ fun EyeControl(
                                         prefs.sensitivity, .65f..1.55f) { editing { s -> s.copy(sensitivity = it) } }
                                     Rule()
                                     SettingSwitch(R.string.dwell, R.string.simple_dwell_details, prefs.dwell) { enabled ->
-                                        editing { it.copy(dwell = enabled) }
+                                        editing { it.withDwell(enabled) }
+                                    }
+                                    if (prefs.dwell) {
+                                        ControlSlider(R.string.dwell_time, stringResource(R.string.dwell_ms, prefs.dwellMs),
+                                            prefs.dwellMs.toFloat(), 600f..1600f) { value ->
+                                            editing { it.copy(dwellMs = (value / 50f).roundToInt() * 50) }
+                                        }
+                                    }
+                                    Rule()
+                                    SettingSwitch(R.string.snap_items, R.string.snap_items_details, prefs.snapToItems) { enabled ->
+                                        editing { it.copy(snapToItems = enabled) }
                                     }
                                     if (prefs.mode == ControlMode.HEAD) {
                                         Rule()
@@ -243,6 +259,7 @@ fun EyeControl(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SessionCard(
     status: EyeStatus, mode: ControlMode, hasAim: Boolean,
@@ -275,25 +292,22 @@ private fun SessionCard(
         mode == ControlMode.HEAD -> R.string.control_head_details
         else -> R.string.control_eyes_details
     }
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp)).background(
-        Brush.linearGradient(listOf(Color(0xFF1C3154), Color(0xFF111C30), Color(0xFF203B5D))),
-    )) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxWidth().glisseSurface(32.dp, colors.surface, frost = .56f)) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(stringResource(label), color = Color(0xFFF1F6FF), style = MaterialTheme.typography.headlineSmall,
+                    Text(stringResource(label), color = colors.onSurface, style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.SemiBold)
-                    Text(stringResource(detail), color = Color(0xFFC0D0E8), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(detail), color = colors.onSurface, style = MaterialTheme.typography.bodyMedium)
                 }
                 EyeGraphic(Modifier.size(78.dp), started && !status.paused)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onAction, colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFFD8E8FF), contentColor = Color(0xFF142D51),
-                )) { Text(stringResource(action)) }
+                Button(onAction, shapes = ButtonDefaults.shapes()) { Text(stringResource(action)) }
                 if (onStop != null) {
-                    TextButton(onClick = onStop, colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFBFDAFF))) {
+                    TextButton(onClick = onStop) {
                         Text(stringResource(R.string.stop))
                     }
                 }
@@ -302,25 +316,33 @@ private fun SessionCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ModePicker(mode: ControlMode, onChange: (ControlMode) -> Unit) {
-    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        for (option in ControlMode.entries) {
-            val head = option == ControlMode.HEAD
-            val selected = option == mode
-            val colors = MaterialTheme.colorScheme
-            Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(24.dp))
-                    .background(if (selected) colors.primaryContainer else colors.surface)
-                    .selectable(selected, role = Role.RadioButton) { onChange(option) }
-                    .padding(15.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                val foreground = if (selected) colors.onPrimaryContainer else colors.onSurface
-                Text(stringResource(if (head) R.string.control_head else R.string.control_eyes),
-                    color = foreground, fontWeight = FontWeight.SemiBold)
-                Text(stringResource(if (head) R.string.mode_head_caption else R.string.mode_eyes_caption),
-                    color = foreground, style = MaterialTheme.typography.bodySmall)
+    val colors = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
+    BoxWithConstraints(Modifier.fillMaxWidth().glisseSurface(29.dp, colors.surface, frost = .46f).padding(5.dp)) {
+        val segmentWidth = maxWidth / 2
+        val shift by animateDpAsState(if (mode == ControlMode.EYES) 0.dp else segmentWidth,
+            motion.fastSpatialSpec(), label = "control mode")
+        Box(Modifier.matchParentSize()) {
+            Box(Modifier.offset(x = shift).width(segmentWidth).fillMaxHeight()
+                .glisseSurface(24.dp, colors.primaryContainer, frost = .73f))
+        }
+        Row(Modifier.fillMaxWidth().selectableGroup()) {
+            for (option in ControlMode.entries) {
+                val head = option == ControlMode.HEAD
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(24.dp))
+                        .selectable(option == mode, role = Role.RadioButton) { onChange(option) }
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(stringResource(if (head) R.string.control_head else R.string.control_eyes),
+                        color = colors.onSurface, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(if (head) R.string.mode_head_caption else R.string.mode_eyes_caption),
+                        color = colors.onSurface, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }
@@ -328,7 +350,7 @@ private fun ModePicker(mode: ControlMode, onChange: (ControlMode) -> Unit) {
 
 @Composable
 private fun Panel(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surface).padding(5.dp),
+    Column(Modifier.fillMaxWidth().glisseSurface(24.dp, MaterialTheme.colorScheme.surface, frost = .65f).padding(5.dp),
         content = content)
 }
 
@@ -378,13 +400,15 @@ private fun ControlSlider(title: Int, label: String, value: Float, range: Closed
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun EyeGraphic(modifier: Modifier, active: Boolean) {
-    val scale by animateFloatAsState(if (active) .98f else .86f, spring(dampingRatio = .58f), label = "iris")
+    val scale by animateFloatAsState(if (active) .98f else .86f,
+        MaterialTheme.motionScheme.defaultSpatialSpec(), label = "iris")
+    val blue = MaterialTheme.colorScheme.primary
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        val blue = Color(0xFF7FB9FF)
         drawCircle(blue.copy(alpha = .14f), w * .46f, style = Stroke(w * .009f))
         drawCircle(blue.copy(alpha = .24f), w * .38f, style = Stroke(w * .008f))
         drawCircle(blue.copy(alpha = .18f), w * .11f, Offset(w * .83f, h * .21f))
@@ -395,10 +419,10 @@ private fun EyeGraphic(modifier: Modifier, active: Boolean) {
             close()
         }
         drawPath(eye, blue.copy(alpha = .11f))
-        drawPath(eye, Color(0xFFB4DBFF), style = Stroke(w * .018f))
+        drawPath(eye, blue, style = Stroke(w * .018f))
         drawCircle(blue.copy(alpha = .23f), w * .21f * scale)
         drawCircle(blue, w * .17f * scale, style = Stroke(w * .018f))
-        drawCircle(Color(0xFFD2EDFF), w * .065f)
+        drawCircle(blue, w * .065f)
         drawCircle(Color.White, w * .022f, Offset(w * .54f, h * .45f))
     }
 }

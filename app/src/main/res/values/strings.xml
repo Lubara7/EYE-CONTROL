@@ -85,4 +85,8 @@
     <string name="simple_pause_details">App gestures are paused. Use the play button to continue.</string>
     <string name="mode_head_caption">Move to aim. Flick to swipe.</string>
     <string name="mode_eyes_caption">Aim by looking.</string>
+    <string name="dwell_time">Hold duration</string>
+    <string name="dwell_ms">%1$d ms</string>
+    <string name="snap_items">Snap to items</string>
+    <string name="snap_items_details">Highlight nearby controls and move the pointer to them. Turn off to aim freely.</string>
 </resources>

@@ -1,21 +1,19 @@
-# EyeControl 1.3.0
+# EyeControl 1.4.0
 
 ## Русский
 
-- Выбор «Взгляд» или «Голова», запуск, пауза и остановка собраны на главном экране. Второстепенные настройки находятся на одной странице.
-- Калибровка взгляда проходит по девяти точкам. Сохранённые профили остаются доступными после установки обновления.
-- Чтобы выполнить свайп головой, быстро поверните или наклоните её и вернитесь к центру. Удержание поворота оставляет курсор в позиции наведения.
-- В полноэкранном TikTok предыдущий и следующий ролики выбираются видимыми стрелками. Зоны автосвайпа убраны. В режиме «Голова» наклон подбородка с возвратом в центр также листает ленту. Лайки, комментарии и воспроизведение доступны через кнопки TikTok.
-- Двойное моргание остаётся основным способом нажатия. В настройках можно выбрать удержание курсора. В разделе «Как пользоваться» есть кнопка для проверки нажатия.
+- Главный экран, переключатель режимов и настройки используют нативный шейдер с преломлением по краям и рассеиванием цвета, основанный на Glisse. Анимации и кнопки работают на Material 3 Expressive. На Android ниже 13 используется градиентное оформление.
+- В режиме «Взгляд» нажимайте удержанием до заполнения кольца. Привязка подсвечивает ближайший доступный элемент, а свободный курсор можно включить в настройках. Время удержания настраивается.
+- После нажатия переведите взгляд, чтобы следующее удержание могло сработать. Смена содержимого или окна под неподвижным курсором сама по себе больше не повторяет нажатие.
+- В режиме «Голова» по умолчанию используется двойное моргание. Способ нажатия выбирается для каждого режима отдельно.
 
-Обновление подписано тем же ключом, что и предыдущие версии. На физическом OnePlus 15R проверка не проводилась.
+Обновление подписано прежним ключом и читает сохранённые профили калибровки. Проверка на физическом OnePlus 15R не проводилась.
 
 ## English
 
-- Choose Eyes or Head and start, pause or stop from the home screen. Secondary controls are available on one settings page.
-- Gaze calibration uses nine targets and keeps saved profiles available after upgrading.
-- A swift head turn or nod followed by a return to center sends one swipe. Hold the head position to aim the cursor.
-- In the full-screen TikTok feed, select the visible arrows to change videos. Head mode also supports a quick nod and return to center. Likes, comments and playback use the original TikTok controls.
-- Double blink to select, or enable holding the cursor in Settings. The guide includes a practice button.
+- The main screen, mode switch and settings use a native glass shader adapted from Glisse optics. Material 3 Expressive provides the buttons and motion. Android versions below 13 use tonal gradients.
+- Eyes mode defaults to dwell. Adjust its duration or choose free pointing in Settings. Snap to items highlights nearby accessible controls.
+- Dwell requires a look away after a click. A new window under the same point does not cause a second click.
+- Head mode defaults to double blink. Each mode saves its own activation preference.
 
-The update uses the existing signing certificate. A physical OnePlus 15R was outside the test coverage.
+The update uses the existing signing key and reads saved calibration profiles. A physical OnePlus 15R was outside the test coverage.

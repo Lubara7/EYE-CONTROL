@@ -59,6 +59,9 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
     private var drawn: Point? = null
     private var movedAt = 0L
     private var frameMs = 45f
+    private var opacityFrom = 1f
+    private var opacityTo = 1f
+    private var opacityAt = 0L
     private var highlight: Rect? = null
     private var focusedCommand: Command? = null
     private var headArrow: String? = null
@@ -91,11 +94,18 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
 
     fun render(
         point: Point?, fill: Float = 0f, target: Rect? = null, command: Command? = null,
-        fps: Int = 0,
+        fps: Int = 0, dimPointer: Boolean = false,
     ) {
+        val now = SystemClock.elapsedRealtime()
+        val targetOpacity = if (dimPointer) .22f else 1f
+        if (targetOpacity != opacityTo) {
+            opacityFrom = pointerOpacity(now)
+            opacityTo = targetOpacity
+            opacityAt = now
+        }
         if (point != cursor) {
             previous = drawn
-            movedAt = SystemClock.elapsedRealtime()
+            movedAt = now
         }
         cursor = point
         progress = fill
@@ -103,6 +113,12 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
         focusedCommand = command
         frameMs = if (fps > 0) (1000f / fps).coerceIn(24f, 90f) else 55f
         postInvalidateOnAnimation()
+    }
+
+    private fun pointerOpacity(now: Long): Float {
+        val fraction = ((now - opacityAt) / 115f).coerceIn(0f, 1f)
+        if (fraction >= 1f) return opacityTo
+        return opacityFrom + (opacityTo - opacityFrom) * fraction
     }
 
     fun showHeadSwipe(direction: HeadSwipe.Direction, now: Long) {
@@ -175,7 +191,7 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
         if (menuOpen && !paused && buttons.isNotEmpty()) {
             val panel = drawRect.apply { set(buttons.first().second) }
             buttons.forEach { panel.union(it.second) }
-            rounded(canvas, panel, 24 * dp, 0xED15223B.toInt())
+            glass(canvas, panel, 24 * dp, 0xEE151F34.toInt())
         }
         for ((command, rect) in buttons) {
             val bulb = drawRect.apply {
@@ -183,8 +199,8 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
                 inset(3 * dp, 3 * dp)
             }
             val focused = command == focusedCommand
-            rounded(canvas, bulb, if (menuOpen && !paused) 20 * dp else 23 * dp,
-                if (focused) 0xEC426DB0.toInt() else 0xCE253B63.toInt())
+            glass(canvas, bulb, if (menuOpen && !paused) 20 * dp else 23 * dp,
+                if (focused) 0xED345985.toInt() else 0xDB22344E.toInt())
             if (menuOpen && !paused) {
                 text(canvas, command.glyph, rect.centerX(), rect.centerY() - 7 * dp, 20 * dp, bulb.width())
                 text(canvas, context.getString(command.label), rect.centerX(), rect.centerY() + 14 * dp,
@@ -199,20 +215,26 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
             val border = drawRect.apply { set(bounds) }
             rounded(canvas, border, 9 * dp, (accent and 0x00FFFFFF) or 0x29000000)
             paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 4 * dp
+            paint.color = 0xD0142033.toInt()
+            canvas.drawRoundRect(border, 9 * dp, 9 * dp, paint)
             paint.strokeWidth = 2 * dp
             paint.color = accent
             canvas.drawRoundRect(border, 9 * dp, 9 * dp, paint)
             paint.style = Paint.Style.FILL
         }
         val point = cursor ?: run { drawn = null; return }
-        val fraction = ((SystemClock.elapsedRealtime() - movedAt) / frameMs).coerceIn(0f, 1f)
+        val now = SystemClock.elapsedRealtime()
+        val fraction = ((now - movedAt) / frameMs).coerceIn(0f, 1f)
         val position = previous?.lerp(point, fraction) ?: point
         drawn = position
-        if (fraction < 1f) postInvalidateOnAnimation()
-        val radius = EyeRuntime.settings.value.cursorDp * dp / 2
-        circle(canvas, position.x, position.y, radius + 2 * dp, 0x9E111C35.toInt())
-        circle(canvas, position.x, position.y, radius, 0x6C213A5F)
-        paint.color = accent
+        val opacity = pointerOpacity(now)
+        if (fraction < 1f || opacity != opacityTo) postInvalidateOnAnimation()
+        val fullRadius = EyeRuntime.settings.value.cursorDp * dp / 2
+        val radius = if (highlight != null && progress <= 0f) fullRadius * .72f else fullRadius
+        circle(canvas, position.x, position.y, radius + 2 * dp, fade(0x9E111C35.toInt(), opacity))
+        circle(canvas, position.x, position.y, radius, fade(0x6C213A5F, opacity))
+        paint.color = fade(accent, opacity)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 2 * dp
         canvas.drawCircle(position.x, position.y, radius - dp, paint)
@@ -224,20 +246,18 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
             val fill = drawRect.apply {
                 set(position.x - radius, position.y - radius, position.x + radius, position.y + radius)
             }
-            paint.color = (accent and 0x00FFFFFF) or 0xD0000000.toInt()
-            if (arrow != null) {
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = 3 * dp
-                canvas.drawArc(fill, -90f, 360f * progress, false, paint)
-                paint.style = Paint.Style.FILL
-            } else {
-                canvas.drawArc(fill, -90f, 360f * progress, true, paint)
-            }
+            paint.color = fade(Color.WHITE, opacity)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 3 * dp
+            paint.strokeCap = Paint.Cap.ROUND
+            canvas.drawArc(fill, -90f, 360f * progress, false, paint)
+            paint.strokeCap = Paint.Cap.BUTT
+            paint.style = Paint.Style.FILL
         }
         if (arrow != null) {
             text(canvas, arrow, position.x, position.y, radius * 1.25f, radius * 1.6f)
         } else {
-            circle(canvas, position.x, position.y, 2.4f * dp, Color.WHITE)
+            circle(canvas, position.x, position.y, 2.4f * dp, fade(Color.WHITE, opacity))
         }
     }
 
@@ -299,6 +319,18 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
     private fun circle(canvas: Canvas, x: Float, y: Float, radius: Float, color: Int) {
         paint.color = color
         canvas.drawCircle(x, y, radius, paint)
+    }
+
+    private fun fade(color: Int, opacity: Float): Int =
+        (color and 0x00FFFFFF) or ((Color.alpha(color) * opacity).toInt() shl 24)
+
+    private fun glass(canvas: Canvas, rect: RectF, radius: Float, color: Int) {
+        rounded(canvas, rect, radius, color)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = dp
+        paint.color = 0x58EEF5FF
+        canvas.drawRoundRect(rect, radius, radius, paint)
+        paint.style = Paint.Style.FILL
     }
 
     private fun rounded(canvas: Canvas, rect: RectF, radius: Float, color: Int) {

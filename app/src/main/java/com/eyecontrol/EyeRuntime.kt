@@ -16,10 +16,20 @@ enum class ControlMode { EYES, HEAD }
 data class EyeSettings(
     val sensitivity: Float = 1.05f,
     val cursorDp: Int = 34,
-    val dwell: Boolean = false,
+    val eyesDwell: Boolean = true,
+    val headDwell: Boolean = false,
+    val dwellMs: Int = 850,
+    val snapToItems: Boolean = true,
     val mode: ControlMode = ControlMode.EYES,
     val headFlicks: Boolean = true,
-)
+) {
+    val dwell get() = if (mode == ControlMode.EYES) eyesDwell else headDwell
+
+    fun withDwell(enabled: Boolean) = when (mode) {
+        ControlMode.EYES -> copy(eyesDwell = enabled)
+        ControlMode.HEAD -> copy(headDwell = enabled)
+    }
+}
 
 enum class CameraPhase { OFF, STARTING, ACTIVE, BUSY, ERROR }
 enum class CalibrationStatus { IDLE, RUNNING, SAVED, INVALID, TIMED_OUT }
@@ -59,7 +69,11 @@ object EyeRuntime {
         settings.value = EyeSettings(
             sensitivity = p.getFloat("sensitivity", defaults.sensitivity).coerceIn(.65f, 1.55f),
             cursorDp = p.getInt("cursorDp", defaults.cursorDp).coerceIn(20, 64),
-            dwell = p.getBoolean("doubleBlinkTapDefault", false) && p.getBoolean("dwell", false),
+            eyesDwell = p.getBoolean("eyesDwell", defaults.eyesDwell),
+            headDwell = p.getBoolean("headDwell",
+                p.getBoolean("doubleBlinkTapDefault", false) && p.getBoolean("dwell", defaults.headDwell)),
+            dwellMs = p.getInt("dwellMs", defaults.dwellMs).coerceIn(600, 1600),
+            snapToItems = p.getBoolean("snapToItems", defaults.snapToItems),
             mode = mode,
             headFlicks = p.getBoolean("headFlicks", true),
         )
@@ -69,7 +83,8 @@ object EyeRuntime {
         val s = transform(settings.value)
         settings.value = s
         preferences.edit().putFloat("sensitivity", s.sensitivity).putInt("cursorDp", s.cursorDp)
-            .putBoolean("dwell", s.dwell).putBoolean("doubleBlinkTapDefault", true)
+            .putBoolean("eyesDwell", s.eyesDwell).putBoolean("headDwell", s.headDwell)
+            .putInt("dwellMs", s.dwellMs).putBoolean("snapToItems", s.snapToItems)
             .putString("controlMode", s.mode.name).putBoolean("headFlicks", s.headFlicks).apply()
     }
 

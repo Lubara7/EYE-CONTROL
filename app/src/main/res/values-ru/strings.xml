@@ -85,4 +85,8 @@
     <string name="simple_pause_details">Жесты для приложений на паузе. Нажмите кнопку воспроизведения, чтобы продолжить.</string>
     <string name="mode_head_caption">Плавное наведение и быстрые свайпы.</string>
     <string name="mode_eyes_caption">Наведение взглядом.</string>
+    <string name="dwell_time">Время удержания</string>
+    <string name="dwell_ms">%1$d мс</string>
+    <string name="snap_items">Привязка к элементам</string>
+    <string name="snap_items_details">Подсвечивает ближайший элемент и наводит курсор на него. Выключите для свободного наведения.</string>
 </resources>

@@ -8,11 +8,15 @@ Install the signed APK from [GitHub Releases](https://github.com/Lubara7/EYE-CON
 
 - **Eyes.** Follow the nine calibration targets the first time, then look at an item to move the cursor. A saved profile is reused when the display orientation and size match.
 - **Head.** Face the middle of the display when you start. Move your head smoothly to aim. For a swipe, make a quick turn or nod and return to center. Each completed gesture sends one swipe. Use **Recenter** when you reposition the phone.
-- **Select.** Aim at a control and double blink. In Settings you can select by holding the cursor instead. The **How to use** page has a button to try the active selection method.
+- **Select.** In Eyes mode, hold your gaze until the ring completes. Snap to items highlights nearby controls. Turn it off for free pointing. Head mode starts with double blink. Settings lets you choose the selection method for each mode and adjust the hold duration. **How to use** includes a practice button.
 - **TikTok.** In the full-screen feed, the floating arrows on the left let you go to the previous or next video. In Head mode you can also dip your chin and return for the next video, or lift your chin and return for the previous one. Use the original controls for likes, comments, and playback.
 - **Pause and stop.** Use the main screen or the floating menu. The foreground notification and Quick Settings tile offer a stop action. The camera stops when the screen turns off.
 
 For sideloaded apps, Android may require **Allow restricted settings** in the app info menu before enabling Accessibility. EyeControl Settings links to Android's app and battery pages for camera permissions and manufacturer-specific background settings. [Android restricted settings help](https://support.google.com/android/answer/12623953)
+
+## Interface
+
+The session panel, mode selector and settings use a native AGSL adaptation of Glisse's rounded bevel and color dispersion. The shader samples the EyeControl backdrop. Older Android releases use a tonal glass treatment, and the accessibility overlay uses translucent surfaces over other apps. Buttons and transitions use Jetpack Compose Material 3 Expressive. [Glisse optics](https://github.com/0kzh/glisse/blob/a692109f74b993beedf9168ed447d4084237d1dd/src/internal/optics.ts) · [Glisse MIT license](app/src/main/assets/licenses/glisse-mit.txt) · [Material 3 in Compose](https://developer.android.com/develop/ui/compose/designsystems/material3)
 
 ## Head-tracking research
 
@@ -41,7 +45,7 @@ The release workflow also accepts a locally signed APK. Push a temporary commit 
 
 ## System references
 
-- Apple documents moving-target calibration, dwell, pointer smoothing, snap-to-item and the action menu. [Eye Tracking user guide](https://support.apple.com/en-gb/guide/iphone/iph66057d0f6/27/ios/27) · [Apple demo](https://www.apple.com/newsroom/2024/05/apple-announces-new-accessibility-features-including-eye-tracking/)
+- Apple documents moving-target calibration, dwell, pointer smoothing, snap-to-item and the action menu. [Eye Tracking user guide](https://support.apple.com/en-sa/guide/iphone/iph66057d0f6/26/ios/26) · [Apple demo](https://www.apple.com/newsroom/2024/05/apple-announces-new-accessibility-features-including-eye-tracking/)
 - EyeControl uses translucent surfaces and elastic motion in its own layouts. [OPPO ColorOS 17](https://www.oppo.com/en/events/oppo-coloros17/)
 - Adaptive Sleep uses system attention detection to manage screen timeout. EyeControl estimates gaze position through the front camera. [AOSP source](https://android.googlesource.com/platform/packages/apps/Settings/+/main/src/com/android/settings/display/AdaptiveSleepPreferenceController.java)
 - Android documents the permission and startup rules used by EyeControl. [Camera foreground services](https://developer.android.com/develop/background-work/services/fgs/service-types#camera)

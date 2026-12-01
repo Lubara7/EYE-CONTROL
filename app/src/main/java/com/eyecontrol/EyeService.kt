@@ -49,6 +49,7 @@ class EyeService : AccessibilityService() {
     private val headSwipe = HeadSwipe()
     private val doubleBlink = DoubleBlink()
     private var controlMode: ControlMode? = null
+    private var dwellEnabled: Boolean? = null
     private var lastFocus: ClickFocus? = null
     private var blinkFocus: ClickFocus? = null
     private var videoBounds: Rect? = null
@@ -126,7 +127,7 @@ class EyeService : AccessibilityService() {
             event.packageName?.toString() != packageName
         ) {
             scannedAt = 0
-            dwell.clear()
+            dwell.interrupt()
         }
     }
 
@@ -187,7 +188,7 @@ class EyeService : AccessibilityService() {
             if (view.isAttachedToWindow) manager.removeViewImmediate(view)
         }
         overlay = null
-        lastCursor = null
+        lastAimAt = null
         clearBlink()
         headSwipe.reset()
         profileKey = ""
@@ -304,6 +305,11 @@ class EyeService : AccessibilityService() {
         if (now - scannedAt >= 250 && (eyes != null || head != null)) scan(screen)
 
         val busy = gestureInProgress || now < nextAction
+        if (dwellEnabled != settings.dwell) {
+            clearBlink()
+            dwell.clear()
+            dwellEnabled = settings.dwell
+        }
         if (!settings.dwell && eyes != null && !busy) {
             val wasPending = doubleBlink.pending
             val click = doubleBlink.update(eyes)
@@ -337,10 +343,13 @@ class EyeService : AccessibilityService() {
             else -> null
         }
         if (raw == null) {
-            val holdingCursor = doubleBlink.closed || reading.signal == Signal.BLINK
-            view.render(lastCursor.takeIf { holdingCursor })
-            if (!holdingCursor) lastFocus = null
-            if (reading.signal != Signal.BLINK) dwell.interrupt()
+            val briefBlink = (doubleBlink.closed || reading.signal == Signal.BLINK) &&
+                lastAimAt?.let { now - it <= 260 } == true
+            if (!briefBlink) {
+                view.render(null)
+                lastFocus = null
+                dwell.interrupt()
+            }
             return
         }
         val at = head?.at ?: sample?.at ?: return
@@ -350,17 +359,14 @@ class EyeService : AccessibilityService() {
         )
         val tracked = filter.update(scaled, at, if (head != null) .38f else .54f)
         val pixel = Point(tracked.x * (view.width - 1), tracked.y * (view.height - 1))
-        lastCursor = pixel
+        lastAimAt = at
         val button = view.buttons().firstOrNull { it.second.contains(pixel.x, pixel.y) }
         val canTap = !status.paused && !view.menuOpen && currentPackage.isNotEmpty()
         val absolute = Point(pixel.x + offset[0], pixel.y + offset[1])
-        val selected = if (button == null && canTap) snap(absolute, view.width) else null
+        val selected = if (button == null && canTap && settings.snapToItems) snap(absolute, view.width) else null
         snapped = selected
         val center = selected?.let { Point(it.exactCenterX() - offset[0], it.exactCenterY() - offset[1]) }
-        val displayed = center?.let {
-            val range = min(view.width, view.height) * .12f
-            pixel.lerp(it, .30f * (1f - pixel.distance(it) / range).coerceIn(0f, 1f))
-        } ?: pixel
+        val displayed = center ?: pixel
         val focusMark = selected?.let { Rect(it).apply { offset(-this@EyeService.offset[0], -this@EyeService.offset[1]) } }
         val tapPoint = selected?.let { Point(it.exactCenterX(), it.exactCenterY()) } ?: absolute
         lastFocus = if (button != null || canTap) {
@@ -382,10 +388,15 @@ class EyeService : AccessibilityService() {
             return
         }
         val target = command ?: selected ?: PointTarget
-        val focus = button?.second?.let { Point(it.centerX(), it.centerY()) } ?: center ?: displayed
-        val result = dwell.update(target, focus, at, 850,
-            min(view.width, view.height) * if (command == null) .035f else .08f)
-        view.render(displayed, result.progress, focusMark, command, reading.fps)
+        val tolerance = min(view.width, view.height) * when {
+            command != null -> .075f
+            selected != null -> .048f
+            else -> .027f
+        }
+        val result = dwell.update(target, pixel, at, settings.dwellMs, tolerance)
+        view.render(displayed, result.progress, focusMark, command, reading.fps,
+            dimPointer = settings.mode == ControlMode.EYES && focusMark == null &&
+                command == null && result.progress < .12f)
         if (result.fire) {
             lastFocus?.let { clickFocus(it, view, screen, now) }
         }
@@ -402,7 +413,7 @@ class EyeService : AccessibilityService() {
         filter.reset()
         dwell.clear()
         clearBlink()
-        lastCursor = null
+        lastAimAt = null
         snapped = null
         overlay?.render(null)
     }
@@ -422,13 +433,49 @@ class EyeService : AccessibilityService() {
         ) return
         val root = rootInActiveWindow ?: return
         val sameWindow = root.windowId == focus.windowId && root.packageName?.toString() == focus.packageName
-        @Suppress("DEPRECATION")
-        root.recycle()
-        if (sameWindow) {
-            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-            tap(focus.destination)
+        if (!sameWindow) {
+            recycle(root)
+            return
         }
+        val target = focus.target
+        val handled = if (target == null) {
+            recycle(root)
+            false
+        } else clickItem(root, target, screen) ?: return
+        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        if (handled) {
+            nextAction = now + 380
+            report(ActionFeedback.NONE)
+        } else tap(focus.destination)
     }
+
+    private fun clickItem(root: AccessibilityNodeInfo, target: Rect, screen: Rect): Boolean? {
+        val nodes = ArrayDeque<AccessibilityNodeInfo>()
+        val bounds = Rect()
+        var outcome: Boolean? = null
+        var processed = 0
+        nodes.add(root)
+        while (nodes.isNotEmpty() && processed++ < 250) {
+            val node = nodes.removeFirst()
+            if (node.isVisibleToUser) {
+                if (node.isEnabled && node.isClickable) {
+                    node.getBoundsInScreen(bounds)
+                    if (bounds.intersect(screen) && bounds == target) {
+                        outcome = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                        recycle(node)
+                        break
+                    }
+                }
+                for (i in 0 until min(node.childCount, 75)) node.getChild(i)?.let(nodes::addLast)
+            }
+            recycle(node)
+        }
+        nodes.forEach(::recycle)
+        return outcome
+    }
+
+    @Suppress("DEPRECATION")
+    private fun recycle(node: AccessibilityNodeInfo) = node.recycle()
 
     private fun handleHeadSwipe(
         direction: HeadSwipe.Direction, view: GazeOverlay, screen: Rect, now: Long,
@@ -479,7 +526,7 @@ class EyeService : AccessibilityService() {
         return send(toScreen(start), toScreen(end), duration)
     }
 
-    private var lastCursor: Point? = null
+    private var lastAimAt: Long? = null
 
     private fun scan(screen: Rect) {
         scannedAt = SystemClock.elapsedRealtime()
@@ -489,7 +536,7 @@ class EyeService : AccessibilityService() {
         if (nextPackage != currentPackage || nextWindow != currentWindowId) {
             currentPackage = nextPackage
             currentWindowId = nextWindow
-            dwell.clear()
+            dwell.interrupt()
             clearBlink()
             headSwipe.interrupt()
             snapped = null
@@ -545,11 +592,9 @@ class EyeService : AccessibilityService() {
                     node.getChild(i)?.let(queue::addLast)
                 }
             }
-            @Suppress("DEPRECATION")
-            node.recycle()
+            recycle(node)
         }
-        @Suppress("DEPRECATION")
-        queue.forEach { it.recycle() }
+        queue.forEach(::recycle)
         elements = visible
         val onScreen = if (appBounds.intersect(screen)) appBounds else null
         if (headCandidate && appWindow != null && !editing) headSwipeBounds = onScreen
@@ -559,27 +604,28 @@ class EyeService : AccessibilityService() {
     }
 
     private fun updateVideoMode(mode: TikTokControls.Mode) {
-        if (videoMode != mode) {
-            dwell.clear()
-        }
+        if (videoMode != mode) dwell.interrupt()
         videoMode = mode
         overlay?.videoControls = mode == TikTokControls.Mode.SWIPES
     }
 
     private fun snap(point: Point, displayWidth: Int): Rect? {
-        val threshold = displayWidth * .032f
-        fun distance(bounds: Rect): Float = point.distance(Point(
+        val threshold = displayWidth * .027f
+        val candidates = elements.asSequence()
+            .filter { it.width() < displayWidth * .89f && it.height() < displayWidth * .55f }
+        val inside = candidates.filter { it.contains(point.x.toInt(), point.y.toInt()) }
+            .minByOrNull { it.width().toLong() * it.height() }
+        if (inside != null) return inside
+
+        fun distance(bounds: Rect) = point.distance(Point(
             point.x.coerceIn(bounds.left.toFloat(), bounds.right.toFloat()),
             point.y.coerceIn(bounds.top.toFloat(), bounds.bottom.toFloat()),
         ))
         snapped?.let { prior ->
-            if (prior in elements && distance(prior) < threshold * 1.45f) return prior
+            if (prior in elements && distance(prior) < threshold * 1.4f) return prior
         }
-        return elements.asSequence()
-            .filter { it.width() < displayWidth * .89f && it.height() < displayWidth * .55f }
-            .map { it to distance(it) }
-            .filter { it.second < threshold }
-            .minByOrNull { (bounds, gap) -> gap * 10 + Point(bounds.exactCenterX(), bounds.exactCenterY()).distance(point) }
+        return candidates.map { it to distance(it) }.filter { it.second < threshold }
+            .minByOrNull { (bounds, gap) -> gap * 9 + Point(bounds.exactCenterX(), bounds.exactCenterY()).distance(point) }
             ?.first
     }
 
@@ -588,12 +634,12 @@ class EyeService : AccessibilityService() {
         nextAction = now + 420
         view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
         when (command) {
-            Command.MENU -> { view.menuOpen = true; dwell.clear() }
-            Command.CLOSE -> { view.menuOpen = false; dwell.clear() }
+            Command.MENU -> { view.menuOpen = true; dwell.interrupt() }
+            Command.CLOSE -> { view.menuOpen = false; dwell.interrupt() }
             Command.PAUSE, Command.RESUME -> {
                 EyeRuntime.pause(command == Command.PAUSE)
                 view.menuOpen = false
-                dwell.clear()
+                dwell.interrupt()
             }
             Command.STOP -> stopTracking()
             Command.CALIBRATE -> startCalibration()
@@ -603,7 +649,7 @@ class EyeService : AccessibilityService() {
             }
             Command.BACK, Command.HOME -> {
                 view.menuOpen = false
-                dwell.clear()
+                dwell.interrupt()
                 val action = if (command == Command.BACK) GLOBAL_ACTION_BACK else GLOBAL_ACTION_HOME
                 report(if (performGlobalAction(action)) ActionFeedback.NONE else ActionFeedback.BLOCKED)
             }
@@ -611,7 +657,7 @@ class EyeService : AccessibilityService() {
             else -> {
                 if (view.menuOpen) {
                     view.menuOpen = false
-                    dwell.clear()
+                    dwell.interrupt()
                 }
                 swipe(command, point, screen)
             }
