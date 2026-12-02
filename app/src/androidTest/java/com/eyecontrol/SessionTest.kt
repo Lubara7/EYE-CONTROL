@@ -83,15 +83,27 @@ class SessionTest {
         }
     }
 
-    private fun hasLabel(label: String) = ui.rootInActiveWindow
-        ?.findAccessibilityNodeInfosByText(label)?.any { it.text?.toString() == label } == true
+    private fun nodes(): Sequence<AccessibilityNodeInfo> = sequence {
+        val root = ui.rootInActiveWindow ?: return@sequence
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val node = queue.removeFirst()
+            yield(node)
+            for (index in 0 until node.childCount) node.getChild(index)?.let(queue::addLast)
+        }
+    }
+
+    private fun findLabel(label: String) = nodes().firstOrNull {
+        it.text?.toString() == label || it.contentDescription?.toString() == label
+    }
+
+    private fun hasLabel(label: String) = findLabel(label) != null
 
     private fun click(labelRes: Int) {
         val label = context.getString(labelRes)
         await("Visible button '$label'") {
-            val root = ui.rootInActiveWindow ?: return@await false
-            var node = root.findAccessibilityNodeInfosByText(label)
-                .firstOrNull { it.text?.toString() == label } ?: return@await false
+            var node = findLabel(label) ?: return@await false
             while (!node.isClickable) node = node.parent ?: return@await false
             node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         }
@@ -103,6 +115,8 @@ class SessionTest {
             if (check()) return
             SystemClock.sleep(120)
         }
-        assertTrue("$message; camera=${EyeRuntime.status.value.camera}, signal=${EyeRuntime.readings.value.signal}", check())
+        val screen = nodes().take(80).joinToString(" | ") { "${it.packageName}/${it.className} ${it.text} ${it.contentDescription}" }
+        assertTrue("$message; camera=${EyeRuntime.status.value.camera}, error=${EyeRuntime.status.value.cameraError}, " +
+            "signal=${EyeRuntime.readings.value.signal}, screen=$screen", check())
     }
 }
