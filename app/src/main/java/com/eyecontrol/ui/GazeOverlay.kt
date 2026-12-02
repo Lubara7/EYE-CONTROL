@@ -24,8 +24,6 @@ enum class Command(val label: Int, val glyph: String) {
     MENU(R.string.menu, "⋯"),
     BACK(R.string.back, "‹"),
     HOME(R.string.home, "⌂"),
-    UP(R.string.swipe_up, "↑"),
-    DOWN(R.string.swipe_down, "↓"),
     LEFT(R.string.swipe_left, "←"),
     RIGHT(R.string.swipe_right, "→"),
     PAUSE(R.string.pause, "Ⅱ"),
@@ -37,7 +35,28 @@ enum class Command(val label: Int, val glyph: String) {
     NEWS_NEXT(R.string.next_video, "↓"),
     NEWS_PREVIOUS(R.string.previous_video, "↑"),
     SCROLL_UP(R.string.scroll_up, "↑"),
-    SCROLL_DOWN(R.string.scroll_down, "↓"),
+    SCROLL_DOWN(R.string.scroll_down, "↓");
+
+    companion object {
+        fun fromHead(direction: HeadSwipe.Direction): Command = when (direction) {
+            HeadSwipe.Direction.LEFT -> LEFT
+            HeadSwipe.Direction.RIGHT -> RIGHT
+            HeadSwipe.Direction.UP -> SCROLL_UP
+            HeadSwipe.Direction.DOWN -> SCROLL_DOWN
+        }
+    }
+
+    fun stroke(center: Point): Pair<Point, Point> {
+        val x = center.x.coerceIn(.20f, .80f)
+        val y = center.y.coerceIn(.20f, .80f)
+        return when (this) {
+            LEFT -> Point(.79f, y) to Point(.21f, y)
+            RIGHT -> Point(.21f, y) to Point(.79f, y)
+            SCROLL_UP, NEWS_PREVIOUS -> Point(x, .28f) to Point(x, .79f)
+            SCROLL_DOWN, NEWS_NEXT -> Point(x, .79f) to Point(x, .28f)
+            else -> error("No swipe for $this")
+        }
+    }
 }
 
 data class CalibrationDrawing(
@@ -147,7 +166,7 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
     }
 
     fun buttons(): List<Pair<Command, RectF>> {
-        if (width <= 0 || height <= 0 || calibration != null) return emptyList()
+        if (width <= 0 || height <= 0 || calibration != null || EyeRuntime.settings.value.swipeOnly) return emptyList()
         val area = bounds()
         if (!menuOpen || paused) {
             val actions = when {
@@ -185,6 +204,18 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
         val accent = EyeRuntime.accentColor
         calibration?.let {
             drawCalibration(canvas, it, accent)
+            return
+        }
+        if (EyeRuntime.settings.value.swipeOnly) {
+            val arrow = headArrow
+            if (arrow != null && !paused && SystemClock.elapsedRealtime() < headArrowUntil) {
+                val area = bounds()
+                val x = area.centerX()
+                val y = area.top + 32 * dp
+                drawRect.set(x - 25 * dp, y - 22 * dp, x + 25 * dp, y + 22 * dp)
+                glass(canvas, drawRect, 22 * dp, 0xEB22344E.toInt())
+                text(canvas, arrow, x, y, 28 * dp, 42 * dp)
+            }
             return
         }
         val buttons = buttons()
@@ -239,9 +270,7 @@ class GazeOverlay(context: Context, private val cancelCalibration: () -> Unit) :
         paint.strokeWidth = 2 * dp
         canvas.drawCircle(position.x, position.y, radius - dp, paint)
         paint.style = Paint.Style.FILL
-        val arrow = headArrow.takeIf {
-            EyeRuntime.settings.value.mode == ControlMode.HEAD && SystemClock.elapsedRealtime() < headArrowUntil
-        }
+        val arrow = focusedCommand?.takeIf { it == Command.NEWS_NEXT || it == Command.NEWS_PREVIOUS }?.glyph
         if (progress > 0f) {
             val fill = drawRect.apply {
                 set(position.x - radius, position.y - radius, position.x + radius, position.y + radius)

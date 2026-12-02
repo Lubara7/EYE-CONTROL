@@ -20,6 +20,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import com.eyecontrol.gaze.Calibration
 import com.eyecontrol.gaze.DoubleBlink
 import com.eyecontrol.gaze.DwellGate
+import com.eyecontrol.gaze.FeedGaze
 import com.eyecontrol.gaze.GazeFilter
 import com.eyecontrol.gaze.GazeProfile
 import com.eyecontrol.gaze.HeadSwipe
@@ -47,6 +48,8 @@ class EyeService : AccessibilityService() {
     private val filter = GazeFilter()
     private val dwell = DwellGate()
     private val headSwipe = HeadSwipe()
+    private val feedGaze = FeedGaze()
+    private var swipeOnly = false
     private val doubleBlink = DoubleBlink()
     private var controlMode: ControlMode? = null
     private var dwellEnabled: Boolean? = null
@@ -88,7 +91,16 @@ class EyeService : AccessibilityService() {
             EyeRuntime.readings.collect(::onReading)
         }
         lifecycle.launch {
+            var paused = false
             EyeRuntime.status.collect { state ->
+                if (paused != state.paused) {
+                    paused = state.paused
+                    feedGaze.reset()
+                    clearBlink()
+                    dwell.clear()
+                    headSwipe.interrupt()
+                    overlay?.render(null)
+                }
                 if (!CameraTrackingService.active(state.camera)) {
                     removeOverlay()
                     pendingCalibration = false
@@ -102,6 +114,8 @@ class EyeService : AccessibilityService() {
                     }
                 } else {
                     headSwipe.interrupt()
+                    feedGaze.reset()
+                    dwell.interrupt()
                     clearBlink()
                     overlay?.render(null)
                 }
@@ -191,6 +205,7 @@ class EyeService : AccessibilityService() {
         lastAimAt = null
         clearBlink()
         headSwipe.reset()
+        feedGaze.reset()
         profileKey = ""
         profile = null
         filter.reset()
@@ -210,6 +225,7 @@ class EyeService : AccessibilityService() {
         val session = Calibration(SystemClock.elapsedRealtime())
         clearBlink()
         headSwipe.reset()
+        feedGaze.reset()
         calibration = session
         view.menuOpen = false
         view.calibration = CalibrationDrawing(session.points.first(), 0, session.points.size, 0f, Signal.WAITING)
@@ -253,9 +269,10 @@ class EyeService : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         val settings = EyeRuntime.settings.value
         val key = layoutKey(view)
-        val modeChanged = controlMode != settings.mode
+        val modeChanged = controlMode != settings.mode || swipeOnly != settings.swipeOnly
         if (modeChanged || key != profileKey) {
             controlMode = settings.mode
+            swipeOnly = settings.swipeOnly
             view.menuOpen = false
             recenterHead()
             if (key != profileKey) {
@@ -305,6 +322,15 @@ class EyeService : AccessibilityService() {
         if (now - scannedAt >= 250 && (eyes != null || head != null)) scan(screen)
 
         val busy = gestureInProgress || now < nextAction
+        if (settings.swipeOnly) {
+            if (head == null) headSwipe.interrupt()
+            else {
+                val direction = headSwipe.update(head, allowSwipe = !busy && canSwipeWithHead(view))
+                if (direction != null) handleHeadSwipe(direction, view, screen, now)
+            }
+            return
+        }
+        if (head != null) headSwipe.update(head, allowSwipe = false)
         if (dwellEnabled != settings.dwell) {
             clearBlink()
             dwell.clear()
@@ -329,13 +355,6 @@ class EyeService : AccessibilityService() {
             clearBlink()
         }
 
-        if (head == null) {
-            headSwipe.interrupt()
-        } else {
-            val direction = headSwipe.update(head, allowSwipe = settings.headFlicks && canSwipeWithHead(view))
-            if (direction != null && handleHeadSwipe(direction, view, screen, now)) return
-        }
-
         val raw = when {
             doubleBlink.closed -> null
             settings.mode == ControlMode.HEAD -> head?.let(headSwipe::aim)
@@ -346,6 +365,7 @@ class EyeService : AccessibilityService() {
             val briefBlink = (doubleBlink.closed || reading.signal == Signal.BLINK) &&
                 lastAimAt?.let { now - it <= 260 } == true
             if (!briefBlink) {
+                feedGaze.reset()
                 view.render(null)
                 lastFocus = null
                 dwell.interrupt()
@@ -363,13 +383,34 @@ class EyeService : AccessibilityService() {
         val button = view.buttons().firstOrNull { it.second.contains(pixel.x, pixel.y) }
         val canTap = !status.paused && !view.menuOpen && currentPackage.isNotEmpty()
         val absolute = Point(pixel.x + offset[0], pixel.y + offset[1])
-        val selected = if (button == null && canTap && settings.snapToItems) snap(absolute, view.width) else null
+        val feed = videoBounds?.takeIf { settings.mode == ControlMode.EYES && canTap && button == null }
+        val inFeed = feed?.takeIf { it.contains(absolute.x.toInt(), absolute.y.toInt()) }?.let {
+            Point((absolute.x - it.left) / it.width(), (absolute.y - it.top) / it.height())
+        }
+        if (inFeed != null && !busy) {
+            val hold = feedGaze.update(inFeed, at, settings.dwellMs)
+            if (hold != null) {
+                val command = if (hold.action == FeedGaze.Action.NEXT) Command.NEWS_NEXT else Command.NEWS_PREVIOUS
+                clearBlink()
+                dwell.interrupt()
+                snapped = null
+                view.render(pixel, hold.progress, command = command, fps = reading.fps)
+                if (hold.fire) executeVideoSwipe(command, screen)
+                return
+            }
+        } else feedGaze.reset()
+        val watching = inFeed != null && settings.dwell && inFeed.x in .22f.. .76f
+        val requireItem = settings.dwell && currentPackage in TikTokControls.packages
+        val item = if (!watching && button == null && canTap && (settings.snapToItems || requireItem)) {
+            snap(absolute, view.width, settings.snapToItems)
+        } else null
+        val selected = item.takeIf { settings.snapToItems }
         snapped = selected
         val center = selected?.let { Point(it.exactCenterX() - offset[0], it.exactCenterY() - offset[1]) }
         val displayed = center ?: pixel
         val focusMark = selected?.let { Rect(it).apply { offset(-this@EyeService.offset[0], -this@EyeService.offset[1]) } }
         val tapPoint = selected?.let { Point(it.exactCenterX(), it.exactCenterY()) } ?: absolute
-        lastFocus = if (button != null || canTap) {
+        lastFocus = if (button != null || (canTap && !watching && (!requireItem || item != null))) {
             ClickFocus(pixel, tapPoint, button?.first, selected, currentPackage, currentWindowId, at)
         } else null
         blinkFocus?.let {
@@ -384,7 +425,7 @@ class EyeService : AccessibilityService() {
         val command = button?.first
         if (!settings.dwell || lastFocus == null || busy) {
             dwell.interrupt()
-            view.render(displayed, target = focusMark, command = command, fps = reading.fps)
+            view.render(displayed, target = focusMark, command = command, fps = reading.fps, dimPointer = watching)
             return
         }
         val target = command ?: selected ?: PointTarget
@@ -409,7 +450,9 @@ class EyeService : AccessibilityService() {
     }
 
     private fun recenterHead(after: Long = 0L) {
+        EyeRuntime.status.update { it.copy(practicedDirection = null) }
         headSwipe.reset(after)
+        feedGaze.reset()
         filter.reset()
         dwell.clear()
         clearBlink()
@@ -487,16 +530,13 @@ class EyeService : AccessibilityService() {
         val bounds = headSwipeBounds ?: return false
         if (!canSwipeWithHead(view) || currentPackage != expectedPackage || currentWindowId != expectedWindow) return false
 
-        val command = when (direction) {
-            HeadSwipe.Direction.LEFT -> Command.LEFT
-            HeadSwipe.Direction.RIGHT -> Command.RIGHT
-            HeadSwipe.Direction.UP -> Command.UP
-            HeadSwipe.Direction.DOWN -> Command.DOWN
+        if (currentPackage == packageName) {
+            EyeRuntime.status.update { it.copy(practicedDirection = direction) }
+            view.showHeadSwipe(direction, now)
+            return true
         }
-        val videoCommand = TikTokControls.videoCommand(direction).takeIf { videoMode == TikTokControls.Mode.SWIPES }
         val center = Point(bounds.exactCenterX(), bounds.exactCenterY())
-        val accepted = if (videoCommand != null) sendVideoStroke(videoCommand, bounds, 230)
-            else swipe(command, center, bounds, duration = 230)
+        val accepted = swipe(Command.fromHead(direction), center, bounds, duration = 230)
         if (!accepted) return false
         filter.reset()
         view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -517,13 +557,7 @@ class EyeService : AccessibilityService() {
         scan(screen)
         val bounds = videoBounds ?: return
         if (EyeRuntime.status.value.paused || currentPackage != expectedPackage || currentWindowId != expectedWindow) return
-        if (sendVideoStroke(command, bounds, 280)) clearBlink()
-    }
-
-    private fun sendVideoStroke(command: Command, screen: Rect, duration: Long): Boolean {
-        val (start, end) = TikTokControls.stroke(command)
-        fun toScreen(point: Point) = Point(screen.left + point.x * screen.width(), screen.top + point.y * screen.height())
-        return send(toScreen(start), toScreen(end), duration)
+        if (swipe(command, Point(bounds.exactCenterX(), bounds.exactCenterY()), bounds, duration = 280)) clearBlink()
     }
 
     private var lastAimAt: Long? = null
@@ -534,11 +568,13 @@ class EyeService : AccessibilityService() {
         val nextPackage = root?.packageName?.toString().orEmpty()
         val nextWindow = root?.windowId ?: -1
         if (nextPackage != currentPackage || nextWindow != currentWindowId) {
+            EyeRuntime.status.update { it.copy(practicedDirection = null) }
             currentPackage = nextPackage
             currentWindowId = nextWindow
             dwell.interrupt()
             clearBlink()
             headSwipe.interrupt()
+            feedGaze.reset()
             snapped = null
         }
         headSwipeBounds = null
@@ -550,28 +586,36 @@ class EyeService : AccessibilityService() {
         }
         val settings = EyeRuntime.settings.value
         val includeSemantics = currentPackage in TikTokControls.packages
-        val headCandidate = settings.mode == ControlMode.HEAD && settings.headFlicks &&
-            currentPackage.isNotEmpty() && currentPackage != packageName
+        val headCandidate = settings.swipeOnly && currentPackage.isNotEmpty()
         val interactiveWindows = if (includeSemantics || headCandidate) windows else emptyList()
         val keyboardVisible = interactiveWindows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
         val appWindow = interactiveWindows.firstOrNull {
             it.id == nextWindow && it.type == AccessibilityWindowInfo.TYPE_APPLICATION
         }
+        @Suppress("DEPRECATION")
+        val ownWindow = if (headCandidate && appWindow == null) root.window else null
+        val application = appWindow ?: ownWindow?.takeIf { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+        val hasApplication = application != null
         val appBounds = Rect()
-        appWindow?.getBoundsInScreen(appBounds)
+        application?.getBoundsInScreen(appBounds)
+        @Suppress("DEPRECATION")
+        interactiveWindows.forEach { it.recycle() }
+        @Suppress("DEPRECATION")
+        ownWindow?.recycle()
         if (appBounds.isEmpty) root.getBoundsInScreen(appBounds)
         val fullPortraitWindow = screen.width() < screen.height() &&
             (appBounds.isEmpty || (appBounds.width() >= screen.width() * .80f &&
                 appBounds.height() >= screen.height() * .70f))
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         val visible = mutableListOf<Rect>()
+        val feedEvidence = if (includeSemantics) TikTokControls.FeedEvidence() else null
         var editing = keyboardVisible || root.className?.toString()?.endsWith("Dialog") == true
         var processed = 0
         queue.add(root)
         while (queue.isNotEmpty() && processed++ < 250) {
             val node = queue.removeFirst()
             if (node.isVisibleToUser) {
-                if ((includeSemantics && node.isEditable) || (headCandidate && node.isEditable && node.isFocused)) {
+                if (node.isEditable && node.isFocused) {
                     editing = true
                 }
                 if (node.isEnabled && (node.isClickable || includeSemantics)) {
@@ -582,6 +626,15 @@ class EyeService : AccessibilityService() {
                             node.contentDescription?.toString() ?: node.text?.toString().orEmpty()
                         } else ""
                         val id = if (includeSemantics) node.viewIdResourceName.orEmpty() else ""
+                        feedEvidence?.observe(node.className?.toString().orEmpty(), id, description,
+                            coversVideo = bounds.width() > appBounds.width() * .72f &&
+                                bounds.height() > appBounds.height() * .60f,
+                            onRail = bounds.centerX() > appBounds.left + appBounds.width() * .74f &&
+                                bounds.height() < appBounds.height() * .3f,
+                            pagesVertically = Build.VERSION.SDK_INT >= 29 && node.actionList.any {
+                                it == AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_DOWN ||
+                                    it == AccessibilityNodeInfo.AccessibilityAction.ACTION_PAGE_UP
+                            })
                         if (includeSemantics && bounds.top > screen.top + screen.height() / 5 &&
                             bounds.width() > screen.width() * .24f && TikTokControls.isPanel(description, id)
                         ) editing = true
@@ -597,25 +650,29 @@ class EyeService : AccessibilityService() {
         queue.forEach(::recycle)
         elements = visible
         val onScreen = if (appBounds.intersect(screen)) appBounds else null
-        if (headCandidate && appWindow != null && !editing) headSwipeBounds = onScreen
-        val mode = TikTokControls.mode(currentPackage, fullPortraitWindow && onScreen != null, editing)
+        if (headCandidate && hasApplication && !editing) headSwipeBounds = onScreen
+        val mode = TikTokControls.mode(currentPackage, fullPortraitWindow && onScreen != null, editing,
+            feedVisible = feedEvidence?.detected == true)
         if (mode == TikTokControls.Mode.SWIPES) videoBounds = onScreen
         updateVideoMode(mode)
     }
 
     private fun updateVideoMode(mode: TikTokControls.Mode) {
-        if (videoMode != mode) dwell.interrupt()
+        if (videoMode != mode) {
+            dwell.interrupt()
+            feedGaze.reset()
+        }
         videoMode = mode
-        overlay?.videoControls = mode == TikTokControls.Mode.SWIPES
+        overlay?.videoControls = mode == TikTokControls.Mode.SWIPES && EyeRuntime.settings.value.mode == ControlMode.HEAD
     }
 
-    private fun snap(point: Point, displayWidth: Int): Rect? {
+    private fun snap(point: Point, displayWidth: Int, attract: Boolean): Rect? {
         val threshold = displayWidth * .027f
         val candidates = elements.asSequence()
             .filter { it.width() < displayWidth * .89f && it.height() < displayWidth * .55f }
         val inside = candidates.filter { it.contains(point.x.toInt(), point.y.toInt()) }
             .minByOrNull { it.width().toLong() * it.height() }
-        if (inside != null) return inside
+        if (inside != null || !attract) return inside
 
         fun distance(bounds: Rect) = point.distance(Point(
             point.x.coerceIn(bounds.left.toFloat(), bounds.right.toFloat()),
@@ -669,17 +726,10 @@ class EyeService : AccessibilityService() {
     }
 
     private fun swipe(command: Command, point: Point, screen: Rect, duration: Long = 333): Boolean {
-        fun x(fraction: Float) = screen.left + fraction * screen.width()
-        fun y(fraction: Float) = screen.top + fraction * screen.height()
-        val centerX = point.x.coerceIn(x(.20f), x(.80f))
-        val centerY = point.y.coerceIn(y(.20f), y(.80f))
-        val (start, end) = when (command) {
-            Command.LEFT -> Point(x(.79f), centerY) to Point(x(.21f), centerY)
-            Command.RIGHT -> Point(x(.21f), centerY) to Point(x(.79f), centerY)
-            Command.DOWN, Command.SCROLL_UP -> Point(centerX, y(.30f)) to Point(centerX, y(.74f))
-            else -> Point(centerX, y(.74f)) to Point(centerX, y(.30f))
-        }
-        return send(start, end, duration)
+        val center = Point((point.x - screen.left) / screen.width(), (point.y - screen.top) / screen.height())
+        val (start, end) = command.stroke(center)
+        fun absolute(p: Point) = Point(screen.left + p.x * screen.width(), screen.top + p.y * screen.height())
+        return send(absolute(start), absolute(end), duration)
     }
 
     private fun send(start: Point, end: Point, duration: Long): Boolean {

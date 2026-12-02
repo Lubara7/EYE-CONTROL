@@ -53,6 +53,24 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
+      - name: Assemble device regression tests
+        if: github.event_name == 'workflow_dispatch'
+        run: ./gradlew --no-daemon :app:assembleDebugAndroidTest
+      - name: Enable KVM for the Android emulator
+        if: github.event_name == 'workflow_dispatch'
+        run: sudo chmod a+rw /dev/kvm
+      - name: Test camera lifecycle and cross-app swipes on Android 15
+        if: github.event_name == 'workflow_dispatch'
+        uses: reactivecircus/android-emulator-runner@0a638108440efd5c7f980e6ba145dbcdd8f32009 # v2.37.0
+        timeout-minutes: 18
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-front emulated -camera-back none
+          script: bash .github/scripts/test-session.sh
+
   publish:
     if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
     needs: verify

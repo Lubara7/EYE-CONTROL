@@ -31,6 +31,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
+import androidx.lifecycle.lifecycleScope
 import com.eyecontrol.gaze.HeadPose
 import com.eyecontrol.gaze.IrisTracker
 import com.eyecontrol.gaze.Landmark
@@ -44,6 +45,9 @@ import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class CameraTrackingService : LifecycleService() {
     private val worker = Executors.newSingleThreadExecutor()
@@ -72,12 +76,25 @@ class CameraTrackingService : LifecycleService() {
         super.onCreate()
         EyeRuntime.initialize(this)
         power = getSystemService(PowerManager::class.java)
+        lifecycleScope.launch {
+            EyeRuntime.status.map { it.paused }.distinctUntilChanged().collect {
+                if (running && (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(
+                    this@CameraTrackingService, Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED)) {
+                    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification())
+                }
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
         if (intent?.action == STOP) {
             stopSelf()
+            return START_NOT_STICKY
+        }
+        if (intent?.action == PAUSE || intent?.action == RESUME) {
+            if (running) EyeRuntime.pause(intent.action == PAUSE) else stopSelf()
             return START_NOT_STICKY
         }
         if (running) return START_NOT_STICKY
@@ -180,6 +197,7 @@ class CameraTrackingService : LifecycleService() {
         try {
             if (!running || !cameraAvailable) return
             val start = SystemClock.elapsedRealtime()
+            if (EyeRuntime.settings.value.swipeOnly && EyeRuntime.status.value.paused) return
             val requestedFps = 24
             val fpsCeiling = when {
                 EyeRuntime.status.value.let { it.paused && it.calibration != CalibrationStatus.RUNNING } -> 18
@@ -276,10 +294,14 @@ class CameraTrackingService : LifecycleService() {
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val open = PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), flags)
         val stop = PendingIntent.getService(this, 2, Intent(this, CameraTrackingService::class.java).setAction(STOP), flags)
+        val paused = EyeRuntime.status.value.paused
+        val pause = PendingIntent.getService(this, 3,
+            Intent(this, CameraTrackingService::class.java).setAction(if (paused) RESUME else PAUSE), flags)
         return NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_eye)
-            .setContentTitle(getString(R.string.camera_active)).setContentText(getString(R.string.camera_notification))
+            .setContentTitle(getString(if (paused) R.string.paused else R.string.camera_active)).setContentText(getString(R.string.camera_notification))
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .addAction(R.drawable.ic_eye, getString(if (paused) R.string.resume else R.string.pause), pause)
             .addAction(R.drawable.ic_eye, getString(R.string.stop), stop).build()
     }
 
@@ -315,6 +337,8 @@ class CameraTrackingService : LifecycleService() {
     }
 
     companion object {
+        private const val PAUSE = "com.eyecontrol.PAUSE"
+        private const val RESUME = "com.eyecontrol.RESUME"
         const val STOP = "com.eyecontrol.STOP"
         private const val CHANNEL = "camera_tracking"
         private const val NOTIFICATION_ID = 101

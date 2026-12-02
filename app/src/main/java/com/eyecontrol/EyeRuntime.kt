@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Color
 import com.eyecontrol.gaze.GazeProfile
+import com.eyecontrol.gaze.HeadSwipe
 import com.eyecontrol.gaze.Reading
 import com.eyecontrol.gaze.Signal
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,9 +21,10 @@ data class EyeSettings(
     val headDwell: Boolean = false,
     val dwellMs: Int = 850,
     val snapToItems: Boolean = true,
-    val mode: ControlMode = ControlMode.EYES,
+    val mode: ControlMode = ControlMode.HEAD,
     val headFlicks: Boolean = true,
 ) {
+    val swipeOnly get() = mode == ControlMode.HEAD && headFlicks
     val dwell get() = if (mode == ControlMode.EYES) eyesDwell else headDwell
 
     fun withDwell(enabled: Boolean) = when (mode) {
@@ -42,6 +44,7 @@ data class EyeStatus(
     val reading: Reading = Reading(Signal.WAITING),
     val paused: Boolean = false,
     val calibrated: Boolean = false,
+    val practicedDirection: HeadSwipe.Direction? = null,
     val calibration: CalibrationStatus = CalibrationStatus.IDLE,
     val feedback: ActionFeedback = ActionFeedback.NONE,
 )
@@ -65,7 +68,11 @@ object EyeRuntime {
         val defaults = EyeSettings()
         val modeName = p.getString("controlMode", null)
         val mode = ControlMode.entries.firstOrNull { it.name == modeName }
-            ?: if (p.getBoolean("headSwipes", false)) ControlMode.HEAD else ControlMode.EYES
+            ?: when {
+                p.getBoolean("headSwipes", false) -> ControlMode.HEAD
+                p.contains("headSwipes") || p.all.keys.any { it.startsWith("calibration-") } -> ControlMode.EYES
+                else -> defaults.mode
+            }
         settings.value = EyeSettings(
             sensitivity = p.getFloat("sensitivity", defaults.sensitivity).coerceIn(.65f, 1.55f),
             cursorDp = p.getInt("cursorDp", defaults.cursorDp).coerceIn(20, 64),

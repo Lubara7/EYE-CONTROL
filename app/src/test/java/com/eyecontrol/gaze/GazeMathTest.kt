@@ -160,20 +160,38 @@ class GazeMathTest {
     @Test
     fun explicitTikTokSwipesUseTheFeedAndAreBlockedOverPanels() {
         val app = "com.zhiliaoapp.musically"
-        assertEquals(TikTokControls.Mode.SWIPES, TikTokControls.mode(app, true, false))
-        assertEquals(TikTokControls.Mode.BLOCKED, TikTokControls.mode(app, true, true))
-        assertEquals(TikTokControls.Mode.BLOCKED, TikTokControls.mode(app, false, false))
-        assertEquals(TikTokControls.Mode.REGULAR, TikTokControls.mode("another.app", true, false))
+        assertEquals(TikTokControls.Mode.SWIPES, TikTokControls.mode(app, true, false, feedVisible = true))
+        assertEquals(TikTokControls.Mode.BLOCKED, TikTokControls.mode(app, true, true, feedVisible = true))
+        assertEquals(TikTokControls.Mode.BLOCKED, TikTokControls.mode(app, false, false, feedVisible = true))
+        assertEquals(TikTokControls.Mode.REGULAR, TikTokControls.mode("another.app", true, false, feedVisible = true))
+        assertEquals(TikTokControls.Mode.REGULAR, TikTokControls.mode(app, true, false, feedVisible = false))
         assertTrue(TikTokControls.isPanel("Комментарии", ""))
         assertTrue(TikTokControls.isPanel("", "com.zhiliaoapp.musically:id/comment_panel"))
         assertFalse(TikTokControls.isPanel("46 comments", ""))
 
-        val (nextStart, nextEnd) = TikTokControls.stroke(Command.NEWS_NEXT)
-        val (previousStart, previousEnd) = TikTokControls.stroke(Command.NEWS_PREVIOUS)
+        val (nextStart, nextEnd) = Command.NEWS_NEXT.stroke(Point(.5f, .5f))
+        val (previousStart, previousEnd) = Command.NEWS_PREVIOUS.stroke(Point(.5f, .5f))
         assertTrue(nextStart.y > nextEnd.y)
         assertEquals(nextStart.x, nextEnd.x, 0f)
         assertTrue(previousStart.y < previousEnd.y)
         assertEquals(previousStart.x, previousEnd.x, 0f)
+    }
+
+    @Test
+    fun videoNavigationRequiresAPlayerOrBothSideRailActions() {
+        val evidence = TikTokControls.FeedEvidence()
+        evidence.observe("RecyclerView", "profile_grid", "", true, false, false)
+        evidence.observe("ImageView", "avatar", "Likes", false, false, false)
+        assertFalse(evidence.detected)
+        evidence.observe("Button", "digg_button", "", false, true, false)
+        assertFalse(evidence.detected)
+        evidence.observe("Button", "", "Комментарии", false, true, false)
+        assertTrue(evidence.detected)
+        val player = TikTokControls.FeedEvidence()
+        player.observe("android.view.TextureView", "", "", false, false, false)
+        assertFalse(player.detected)
+        player.observe("android.view.TextureView", "", "", true, false, false)
+        assertTrue(player.detected)
     }
 
     @Test

@@ -1,19 +1,19 @@
-# EyeControl 1.4.0
+# EyeControl 1.5.0
 
 ## Русский
 
-- Главный экран, переключатель режимов и настройки используют нативный шейдер с преломлением по краям и рассеиванием цвета, основанный на Glisse. Анимации и кнопки работают на Material 3 Expressive. На Android ниже 13 используется градиентное оформление.
-- В режиме «Взгляд» нажимайте удержанием до заполнения кольца. Привязка подсвечивает ближайший доступный элемент, а свободный курсор можно включить в настройках. Время удержания настраивается.
-- После нажатия переведите взгляд, чтобы следующее удержание могло сработать. Смена содержимого или окна под неподвижным курсором сама по себе больше не повторяет нажатие.
-- В режиме «Голова» по умолчанию используется двойное моргание. Способ нажатия выбирается для каждого режима отдельно.
+- «Голова» при новой установке сразу готова к перелистыванию. Поверните голову вправо или влево, чтобы провести по экрану в ту же сторону. Опустите подбородок для следующей страницы или ролика, поднимите для предыдущей. Возврат в центр готовит следующий жест.
+- Направление можно проверить в EyeControl перед открытием ленты. При перелистывании поверх видео видна только короткая стрелка после принятого жеста. Для наведения и двойного моргания можно включить «Курсор головой» в настройках.
+- В режиме «Взгляд» посмотрите в середину ленты TikTok, затем задержите взгляд внизу по центру для следующего ролика или вверху для предыдущего. Кольцо вокруг стрелки показывает момент переключения. Возвращайте взгляд в середину перед следующим роликом.
+- В уведомлении доступны пауза, продолжение и остановка. Обновление сохраняет выбранный режим и калибровку взгляда.
 
-Обновление подписано прежним ключом и читает сохранённые профили калибровки. Проверка на физическом OnePlus 15R не проводилась.
+Распознавание ленты взглядом зависит от элементов, которые TikTok передаёт службе специальных возможностей. Проверка на физическом OnePlus 15R не проводилась.
 
 ## English
 
-- The main screen, mode switch and settings use a native glass shader adapted from Glisse optics. Material 3 Expressive provides the buttons and motion. Android versions below 13 use tonal gradients.
-- Eyes mode defaults to dwell. Adjust its duration or choose free pointing in Settings. Snap to items highlights nearby accessible controls.
-- Dwell requires a look away after a click. A new window under the same point does not cause a second click.
-- Head mode defaults to double blink. Each mode saves its own activation preference.
+- Head scrolling is the default for new installs. Turn left or right to swipe in the same direction. Dip your chin for the next page or video and lift it for the previous one. Return to center before the next gesture.
+- Practice inside EyeControl and check the direction arrow. Head scrolling keeps the cursor and floating buttons off the video. Enable Head pointer in Settings for aiming and double blink.
+- In Eyes mode, look at the middle of the TikTok feed, then hold near the bottom center for the next video or the top center for the previous one. The ring shows progress. Look back at the middle before repeating.
+- Pause, resume or stop from the notification. Existing calibration profiles and mode preferences carry over.
 
-The update uses the existing signing key and reads saved calibration profiles. A physical OnePlus 15R was outside the test coverage.
+Gaze navigation depends on the player or controls TikTok exposes to Android Accessibility. A physical OnePlus 15R was outside the test coverage.

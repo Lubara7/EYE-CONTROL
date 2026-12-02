@@ -70,8 +70,11 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.core.view.WindowCompat
 import com.eyecontrol.ActionFeedback
 import com.eyecontrol.BuildConfig
@@ -84,6 +87,7 @@ import com.eyecontrol.EyeSettings
 import com.eyecontrol.EyeStatus
 import com.eyecontrol.R
 import com.eyecontrol.gaze.Signal
+import com.eyecontrol.gaze.HeadSwipe
 import kotlin.math.roundToInt
 
 private enum class Page(val title: Int) {
@@ -135,6 +139,7 @@ fun EyeControl(
     var pageName by rememberSaveable { mutableStateOf(Page.HOME.name) }
     val page = Page.entries.firstOrNull { it.name == pageName } ?: Page.HOME
     val calibrating = status.calibration == CalibrationStatus.RUNNING
+    val swipeOnly = prefs.swipeOnly
     val online = status.camera == CameraPhase.ACTIVE
     val session = CameraTrackingService.active(status.camera)
     val hasAim = online && (prefs.mode == ControlMode.HEAD || status.calibrated)
@@ -175,9 +180,9 @@ fun EyeControl(
                                     online -> (if (status.paused) R.string.resume else R.string.pause) to onPause
                                     else -> R.string.start to onStart
                                 }
-                                SessionCard(status, prefs.mode, hasAim, action, callback,
+                                ModePicker(prefs) { mode -> editing { it.copy(mode = mode) } }
+                                SessionCard(status, prefs, hasAim, action, callback,
                                     if (session && online) onStop else null)
-                                ModePicker(prefs.mode) { mode -> editing { it.copy(mode = mode) } }
                                 if (hasAim && !calibrating) {
                                     val head = prefs.mode == ControlMode.HEAD
                                     TextButton(onClick = if (head) onRecenter else onCalibration) {
@@ -187,33 +192,14 @@ fun EyeControl(
                                 TextButton(onClick = { pageName = Page.GUIDE.name }) { Text(stringResource(R.string.guide)) }
                             }
                             Page.OPTIONS -> {
-                                Panel {
-                                    ControlSlider(R.string.cursor_size, stringResource(R.string.dp_value, prefs.cursorDp),
-                                        prefs.cursorDp.toFloat(), 20f..64f) { editing { s -> s.copy(cursorDp = it.roundToInt()) } }
-                                    Rule()
-                                    ControlSlider(R.string.sensitivity, "${(prefs.sensitivity * 100).roundToInt()}%",
-                                        prefs.sensitivity, .65f..1.55f) { editing { s -> s.copy(sensitivity = it) } }
-                                    Rule()
-                                    SettingSwitch(R.string.dwell, R.string.simple_dwell_details, prefs.dwell) { enabled ->
-                                        editing { it.withDwell(enabled) }
-                                    }
-                                    if (prefs.dwell) {
-                                        ControlSlider(R.string.dwell_time, stringResource(R.string.dwell_ms, prefs.dwellMs),
-                                            prefs.dwellMs.toFloat(), 600f..1600f) { value ->
-                                            editing { it.copy(dwellMs = (value / 50f).roundToInt() * 50) }
-                                        }
-                                    }
-                                    Rule()
-                                    SettingSwitch(R.string.snap_items, R.string.snap_items_details, prefs.snapToItems) { enabled ->
-                                        editing { it.copy(snapToItems = enabled) }
-                                    }
-                                    if (prefs.mode == ControlMode.HEAD) {
-                                        Rule()
-                                        SettingSwitch(R.string.head_flicks, R.string.head_flicks_details, prefs.headFlicks) { enabled ->
-                                            editing { it.copy(headFlicks = enabled) }
+                                if (prefs.mode == ControlMode.HEAD) {
+                                    Panel {
+                                        SettingSwitch(R.string.head_pointer, R.string.head_pointer_details, !swipeOnly) { enabled ->
+                                            editing { it.copy(headFlicks = !enabled) }
                                         }
                                     }
                                 }
+                                if (!swipeOnly) PointerSettings(prefs, editing)
                                 Panel {
                                     TextButton(onClick = onAppSettings) { Text(stringResource(R.string.app_permissions)) }
                                     TextButton(onClick = onBattery) { Text(stringResource(R.string.battery_settings)) }
@@ -224,7 +210,7 @@ fun EyeControl(
                                     color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                             }
                             Page.GUIDE -> {
-                                if (hasAim && !status.paused) {
+                                if (hasAim && !status.paused && !swipeOnly) {
                                     var tried by rememberSaveable { mutableStateOf(false) }
                                     Button(onClick = { tried = true }, modifier = Modifier.fillMaxWidth()) {
                                         Text(stringResource(if (tried) R.string.practice_done else R.string.practice_tap))
@@ -234,12 +220,21 @@ fun EyeControl(
                                     GuideSection(R.string.guide_setup, R.string.simple_setup)
                                     Rule()
                                     GuideSection(if (prefs.mode == ControlMode.HEAD) R.string.control_head else R.string.control_eyes,
-                                        if (prefs.mode == ControlMode.HEAD) R.string.simple_guide_head else R.string.simple_guide_eyes)
+                                        when {
+                                            swipeOnly -> R.string.simple_guide_head
+                                            prefs.mode == ControlMode.HEAD -> R.string.head_pointer_guide
+                                            else -> R.string.simple_guide_eyes
+                                        })
+                                    if (!swipeOnly) {
+                                        Rule()
+                                        GuideSection(R.string.simple_tap, if (prefs.dwell) R.string.simple_guide_dwell else R.string.guide_blink)
+                                    }
                                     Rule()
-                                    GuideSection(R.string.simple_tap, if (prefs.dwell) R.string.simple_guide_dwell else R.string.guide_blink)
-                                    Rule()
-                                    GuideSection(R.string.tiktok, if (prefs.mode == ControlMode.HEAD) R.string.simple_tiktok_head
-                                        else R.string.simple_tiktok_eyes)
+                                    GuideSection(R.string.tiktok, when {
+                                        swipeOnly -> R.string.simple_tiktok_head
+                                        prefs.mode == ControlMode.HEAD -> R.string.head_pointer_feed
+                                        else -> R.string.simple_tiktok_eyes
+                                    })
                                 }
                                 Panel {
                                     GuideSection(R.string.guide_trouble_title, R.string.simple_troubleshooting)
@@ -262,12 +257,12 @@ fun EyeControl(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SessionCard(
-    status: EyeStatus, mode: ControlMode, hasAim: Boolean,
+    status: EyeStatus, prefs: EyeSettings, hasAim: Boolean,
     action: Int, onAction: () -> Unit, onStop: (() -> Unit)?,
 ) {
     val started = status.camera == CameraPhase.ACTIVE
     val label = when {
-        !status.connected -> R.string.session_off
+        !status.connected -> R.string.guide_setup
         status.calibration == CalibrationStatus.RUNNING -> R.string.calibrating
         status.paused -> R.string.paused
         status.camera == CameraPhase.STARTING -> R.string.starting
@@ -287,9 +282,12 @@ private fun SessionCard(
         started && status.reading.signal == Signal.LIGHT -> R.string.signal_light
         started && status.reading.signal == Signal.NO_FACE -> R.string.signal_face
         started && status.reading.signal == Signal.DISTANCE -> R.string.signal_distance
-        started && status.reading.signal == Signal.ANGLE -> R.string.signal_angle
+        started && status.reading.headPose == null && status.reading.signal == Signal.ANGLE -> R.string.signal_angle
         started && !hasAim -> R.string.calibration_instructions
-        mode == ControlMode.HEAD -> R.string.control_head_details
+        prefs.swipeOnly && started && status.practicedDirection != null -> R.string.head_practice_done
+        prefs.swipeOnly && started -> R.string.head_practice
+        prefs.swipeOnly -> R.string.control_head_details
+        prefs.mode == ControlMode.HEAD -> R.string.head_pointer_guide
         else -> R.string.control_eyes_details
     }
     val colors = MaterialTheme.colorScheme
@@ -302,7 +300,20 @@ private fun SessionCard(
                         fontWeight = FontWeight.SemiBold)
                     Text(stringResource(detail), color = colors.onSurface, style = MaterialTheme.typography.bodyMedium)
                 }
-                EyeGraphic(Modifier.size(78.dp), started && !status.paused)
+                if (prefs.swipeOnly) {
+                    status.practicedDirection?.let { direction ->
+                        val label = when (direction) {
+                            HeadSwipe.Direction.LEFT -> R.string.swipe_left
+                            HeadSwipe.Direction.RIGHT -> R.string.swipe_right
+                            HeadSwipe.Direction.UP -> R.string.swipe_up
+                            HeadSwipe.Direction.DOWN -> R.string.swipe_down
+                        }
+                        val description = stringResource(label)
+                        Text(direction.glyph, modifier = Modifier.padding(horizontal = 10.dp)
+                            .clearAndSetSemantics { contentDescription = description },
+                            color = colors.primary, style = MaterialTheme.typography.displaySmall)
+                    }
+                } else EyeGraphic(Modifier.size(78.dp), started && !status.paused)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onAction, shapes = ButtonDefaults.shapes()) { Text(stringResource(action)) }
@@ -318,33 +329,61 @@ private fun SessionCard(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ModePicker(mode: ControlMode, onChange: (ControlMode) -> Unit) {
+private fun ModePicker(prefs: EyeSettings, onChange: (ControlMode) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val motion = MaterialTheme.motionScheme
     BoxWithConstraints(Modifier.fillMaxWidth().glisseSurface(29.dp, colors.surface, frost = .46f).padding(5.dp)) {
         val segmentWidth = maxWidth / 2
-        val shift by animateDpAsState(if (mode == ControlMode.EYES) 0.dp else segmentWidth,
+        val shift by animateDpAsState(if (prefs.mode == ControlMode.HEAD) 0.dp else segmentWidth,
             motion.fastSpatialSpec(), label = "control mode")
         Box(Modifier.matchParentSize()) {
-            Box(Modifier.offset(x = shift).width(segmentWidth).fillMaxHeight()
+            Box(Modifier.offset { IntOffset(shift.roundToPx(), 0) }.width(segmentWidth).fillMaxHeight()
                 .glisseSurface(24.dp, colors.primaryContainer, frost = .73f))
         }
         Row(Modifier.fillMaxWidth().selectableGroup()) {
-            for (option in ControlMode.entries) {
+            for (option in listOf(ControlMode.HEAD, ControlMode.EYES)) {
                 val head = option == ControlMode.HEAD
                 Column(
                     Modifier.weight(1f).clip(RoundedCornerShape(24.dp))
-                        .selectable(option == mode, role = Role.RadioButton) { onChange(option) }
+                        .selectable(option == prefs.mode, role = Role.RadioButton) { onChange(option) }
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(stringResource(if (head) R.string.control_head else R.string.control_eyes),
                         color = colors.onSurface, fontWeight = FontWeight.SemiBold)
-                    Text(stringResource(if (head) R.string.mode_head_caption else R.string.mode_eyes_caption),
+                    Text(stringResource(when {
+                        head && !prefs.headFlicks -> R.string.head_pointer
+                        head -> R.string.mode_head_caption
+                        else -> R.string.mode_eyes_caption
+                    }),
                         color = colors.onSurface, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PointerSettings(prefs: EyeSettings, editing: ((EyeSettings) -> EyeSettings) -> Unit) {
+    Panel {
+        SettingSwitch(R.string.dwell, R.string.simple_dwell_details, prefs.dwell) { enabled ->
+            editing { it.withDwell(enabled) }
+        }
+        if (prefs.dwell || prefs.mode == ControlMode.EYES) {
+            ControlSlider(R.string.dwell_time, stringResource(R.string.dwell_ms, prefs.dwellMs),
+                prefs.dwellMs.toFloat(), 600f..1600f) { value ->
+                editing { it.copy(dwellMs = (value / 50f).roundToInt() * 50) }
+            }
+        }
+        Rule()
+        SettingSwitch(R.string.snap_items, R.string.snap_items_details, prefs.snapToItems) { enabled ->
+            editing { it.copy(snapToItems = enabled) }
+        }
+        Rule()
+        ControlSlider(R.string.cursor_size, stringResource(R.string.dp_value, prefs.cursorDp),
+            prefs.cursorDp.toFloat(), 20f..64f) { editing { s -> s.copy(cursorDp = it.roundToInt()) } }
+        ControlSlider(R.string.sensitivity, "${(prefs.sensitivity * 100).roundToInt()}%",
+            prefs.sensitivity, .65f..1.55f) { editing { s -> s.copy(sensitivity = it) } }
     }
 }
 

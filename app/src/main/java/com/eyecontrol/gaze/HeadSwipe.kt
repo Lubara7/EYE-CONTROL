@@ -30,26 +30,25 @@ class HeadSwipe {
     enum class Direction(val glyph: String) { LEFT("←"), RIGHT("→"), UP("↑"), DOWN("↓") }
 
     private var neutral: HeadPose? = null
-    private var previous: HeadPose? = null
-    private var leftCenterAt: Long? = null
-    private var candidate: Direction? = null
-    private var armed = false
+    private var centerSample: HeadPose? = null
+    private var lastAt: Long? = null
     private var centerAfter = 0L
+    private var centerSince: Long? = null
+    private var armed = false
+    private var candidate: Direction? = null
+    private var candidateAt = 0L
 
     fun reset(after: Long = 0L) {
         neutral = null
+        lastAt = null
         centerAfter = after
         interrupt()
     }
 
     fun interrupt() {
-        previous = null
-        clearGesture()
-    }
-
-    private fun clearGesture() {
         armed = false
-        leftCenterAt = null
+        centerSample = null
+        centerSince = null
         candidate = null
     }
 
@@ -62,72 +61,53 @@ class HeadSwipe {
 
     fun update(pose: HeadPose, allowSwipe: Boolean): Direction? {
         if (pose.at < centerAfter) return null
-        var prior = previous
-        if (prior != null && pose.at <= prior.at) return null
-        if (prior != null && pose.at - prior.at > 280) {
-            interrupt()
-            prior = null
+        lastAt?.let { last ->
+            if (pose.at <= last) return null
+            if (pose.at - last > 1000) reset()
+            else if (pose.at - last > 250) interrupt()
         }
-        previous = pose
-
+        lastAt = pose.at
         val center = neutral
         if (center == null) {
-            if (prior != null && abs(pose.yawDegrees) <= 25f &&
-                abs(pose.yawDegrees - prior.yawDegrees) <= 3f &&
-                abs(pose.pitchDegrees - prior.pitchDegrees) <= 3f
-            ) {
-                neutral = HeadPose((pose.yawDegrees + prior.yawDegrees) / 2f,
-                    (pose.pitchDegrees + prior.pitchDegrees) / 2f, pose.at)
+            val first = centerSample
+            if (abs(pose.yawDegrees) > 25f) centerSample = null
+            else if (first == null || abs(pose.yawDegrees - first.yawDegrees) > 3f ||
+                abs(pose.pitchDegrees - first.pitchDegrees) > 3f) centerSample = pose
+            else if (pose.at - first.at >= 200) {
+                neutral = HeadPose((first.yawDegrees + pose.yawDegrees) / 2f,
+                    (first.pitchDegrees + pose.pitchDegrees) / 2f, pose.at)
                 armed = allowSwipe
             }
             return null
         }
         if (!allowSwipe) {
-            clearGesture()
+            interrupt()
             return null
         }
 
         val x = pose.yawDegrees - center.yawDegrees
         val y = pose.pitchDegrees - center.pitchDegrees
-        if (abs(x) <= CENTER && abs(y) <= CENTER) {
-            val began = leftCenterAt
-            val completed = candidate.takeIf { began != null && pose.at - began <= RETURN_LIMIT }
-            clearGesture()
-            armed = true
-            return completed
+        if (abs(x) <= 4.5f && abs(y) <= 4.5f) {
+            candidate = null
+            val since = centerSince ?: pose.at.also { centerSince = it }
+            if (pose.at - since >= 100) armed = true
+            return null
         }
-        if (!armed || prior == null) return null
-
-        val started = leftCenterAt ?: pose.at.also { leftCenterAt = it }
-        val elapsed = pose.at - started
-        val active = candidate
-        if (active != null) {
-            val sameSide = when (active) {
-                Direction.LEFT -> x < 0 && abs(y) <= 12f
-                Direction.RIGHT -> x > 0 && abs(y) <= 12f
-                Direction.UP -> y < 0 && abs(x) <= 12f
-                Direction.DOWN -> y > 0 && abs(x) <= 12f
-            }
-            if (!sameSide || elapsed > RETURN_LIMIT) clearGesture()
-        } else if (elapsed > TURN_LIMIT) {
-            clearGesture()
-        } else {
-            val previousX = prior.yawDegrees - center.yawDegrees
-            val previousY = prior.pitchDegrees - center.pitchDegrees
-            candidate = when {
-                abs(x) >= 12f && abs(x) > abs(y) * 1.35f && x * previousX > 0 && abs(previousX) >= 6f ->
-                    if (x < 0) Direction.LEFT else Direction.RIGHT
-                abs(y) >= 10f && abs(y) > abs(x) * 1.35f && y * previousY > 0 && abs(previousY) >= 5f ->
-                    if (y < 0) Direction.UP else Direction.DOWN
-                else -> null
-            }
+        centerSince = null
+        if (!armed) return null
+        val direction = when {
+            abs(x) >= 11f && abs(x) >= abs(y) * 1.4f -> if (x > 0) Direction.RIGHT else Direction.LEFT
+            abs(y) >= 9f && abs(y) >= abs(x) * 1.4f -> if (y > 0) Direction.DOWN else Direction.UP
+            else -> null
         }
-        return null
-    }
-
-    companion object {
-        private const val CENTER = 4f
-        private const val TURN_LIMIT = 300L
-        private const val RETURN_LIMIT = 680L
+        if (direction == null || direction != candidate) {
+            candidate = direction
+            candidateAt = pose.at
+            return null
+        }
+        if (pose.at - candidateAt < 55) return null
+        armed = false
+        candidate = null
+        return direction
     }
 }
