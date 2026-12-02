@@ -26,8 +26,19 @@ class SessionTest {
     fun startsCameraPausesAndDeliversDirectionalSwipesToAnotherApplication() {
         val app = instrumentation.startActivitySync(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        // Instrumentation restarts the target process. Bind the service after the restart on this test AVD.
+        val setting = "secure enabled_accessibility_services"
+        val previous = shell("settings get $setting").takeUnless { it == "null" }.orEmpty()
+        val component = ComponentName(context, EyeService::class.java).flattenToString()
+        val enabled = previous.split(':').filter { it.isNotBlank() && it != component }
+        fun setServices(services: List<String>) {
+            if (services.isEmpty()) shell("settings delete $setting")
+            else shell("settings put $setting ${services.joinToString(":")}")
+        }
         try {
-            await("Accessibility service connected") { EyeRuntime.status.value.connected }
+            setServices(enabled)
+            setServices(enabled + component)
+            await("Accessibility service connected", 30000) { EyeRuntime.status.value.connected }
             click(R.string.start)
             await("CameraX opened the front camera and MediaPipe processed a frame", 60000) {
                 EyeRuntime.status.value.camera == CameraPhase.ACTIVE && EyeRuntime.readings.value.signal != Signal.WAITING
@@ -42,9 +53,7 @@ class SessionTest {
             // Supply repeatable poses at the vision output. The real AccessibilityService and Android input
             // dispatcher deliver the resulting gesture to the second APK, outside the application under test.
             val receiver = ComponentName(instrumentation.context.packageName, SwipeReceiverActivity::class.java.name)
-            ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(
-                "am start -W -n ${receiver.flattenToString()}"
-            )).use { it.readBytes() }
+            shell("am start -W -n ${receiver.flattenToString()}")
             await("Test window opened") { hasLabel("Waiting for touch") }
             EyeRuntime.status.update { it.copy(camera = CameraPhase.ACTIVE) }
             poses(0f, 0f, 1300)
@@ -58,8 +67,12 @@ class SessionTest {
                 EyeRuntime.emergencyStop?.invoke()
                 app.finish()
             }
+            setServices(previous.split(':').filter { it.isNotBlank() })
         }
     }
+
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command)).bufferedReader().use { it.readText().trim() }
 
     private fun poses(yaw: Float, pitch: Float, durationMs: Long) {
         val end = SystemClock.elapsedRealtime() + durationMs
