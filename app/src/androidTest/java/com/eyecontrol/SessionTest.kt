@@ -53,8 +53,8 @@ class SessionTest {
             // Supply repeatable poses at the vision output. The real AccessibilityService and Android input
             // dispatcher deliver the resulting gesture to the second APK, outside the application under test.
             val receiver = ComponentName(instrumentation.context.packageName, SwipeReceiverActivity::class.java.name)
-            shell("am start -W -n ${receiver.flattenToString()}")
-            await("Test window opened") { hasLabel("Waiting for touch") }
+            val launch = shell("am start -W -n ${receiver.flattenToString()}")
+            await("Test window opened ($launch)") { hasLabel("Waiting for touch") }
             EyeRuntime.status.update { it.copy(camera = CameraPhase.ACTIVE) }
             poses(0f, 0f, 1300)
             poses(17f, 0f, 240)
